@@ -1,0 +1,172 @@
+# SplitHome en OCI
+
+La instancia Rocky Linux usa x86_64. Construye la imagen en el Mac. El despliegue usa
+`/srv/splithome`, el proyecto Compose `splithome` y su propia red y volúmenes. Gunicorn
+escucha en `127.0.0.1:8020`. PostgreSQL y Redis solo aceptan conexiones de la red de Compose.
+
+El Compose incluye un Nginx interno que solo sirve el volumen público `media` en
+`127.0.0.1:8021`. Es opcional bajo el perfil `media-publica` y SplitHome no lo necesita
+para los tickets. El Nginx del host reenvía todo el sitio a `8020`. WhiteNoise sirve los
+estáticos y Django autoriza cada descarga privada.
+
+## Construcción y transferencia desde el Mac
+
+Ejecuta desde el repositorio, sobre la revisión que vayas a desplegar:
+
+```bash
+docker buildx build --platform linux/amd64 --load -f Dockerfile.prod -t splithome-web:oci .
+docker image inspect splithome-web:oci --format '{{.Os}}/{{.Architecture}}'
+docker image save --platform linux/amd64 splithome-web:oci | gzip > /tmp/splithome-web-amd64.tar.gz
+ssh rocky@129.80.136.208 'sudo install -d -m 0750 -o rocky -g rocky /srv/splithome && install -d -m 0750 /srv/splithome/deploy'
+scp /tmp/splithome-web-amd64.tar.gz compose.prod.yaml .env.ejemplo rocky@129.80.136.208:/srv/splithome/
+scp deploy/splithome.nginx.conf deploy/respaldo.sh rocky@129.80.136.208:/srv/splithome/deploy/
+```
+
+La inspección debe mostrar `linux/amd64`. Los comandos transfieren la imagen y la
+configuración de SplitHome. El `.env` se prepara directamente en OCI.
+
+## Arranque en el servidor
+
+```bash
+ssh rocky@129.80.136.208
+cd /srv/splithome
+sudo ss -ltn '( sport = :8020 or sport = :8021 )'
+getenforce
+sudo docker compose ls
+sudo docker load -i splithome-web-amd64.tar.gz
+test -f .env || install -m 600 .env.ejemplo .env
+chmod 600 .env
+nano .env
+```
+
+Para el primer arranque HTTP, configura estas variables. Genera una clave de aplicación
+con `openssl rand -hex 48` y otra contraseña para PostgreSQL con `openssl rand -hex 32`.
+Los valores entre `<…>` son marcadores y deben reemplazarse.
+
+```dotenv
+DEBUG=False
+SECRET_KEY=<clave propia>
+POSTGRES_PASSWORD=<contraseña propia>
+DATABASE_URL=postgres://postgres:<misma contraseña>@db:5432/postgres
+CACHE_URL=redis://redis:6379/0
+SPLITHOME_IMAGE=splithome-web:oci
+PUERTO_WEB=8020
+PUERTO_MEDIA=8021
+ALLOWED_HOSTS=splithome.22130870.fs2.jcarlos19.com
+CSRF_TRUSTED_ORIGINS=https://splithome.22130870.fs2.jcarlos19.com
+ALLAUTH_TRUSTED_PROXY_COUNT=1
+ADMIN_URL=admin/
+SPLITHOME_URL=https://splithome.22130870.fs2.jcarlos19.com
+SECURE_SSL_REDIRECT=False
+SECURE_HSTS_SECONDS=0
+HSTS_SOLO_HOST=False
+SESSION_COOKIE_SECURE=False
+CSRF_COOKIE_SECURE=False
+ADMINS=<correo para errores>
+EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+EMAIL_HOST=<host SMTP>
+EMAIL_PORT=465
+EMAIL_USE_SSL=True
+EMAIL_HOST_USER=<usuario SMTP>
+EMAIL_HOST_PASSWORD=<contraseña SMTP>
+DEFAULT_FROM_EMAIL=<remitente autorizado>
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+```
+
+Usa los valores SMTP de tu proveedor. El ejemplo configura SMTP sobre SSL explícitamente
+según las opciones del proyecto. Las credenciales de Stripe se agregan después de HTTPS.
+
+```bash
+cd /srv/splithome
+sudo docker compose -p splithome -f compose.prod.yaml config --quiet
+sudo docker compose -p splithome -f compose.prod.yaml up -d --no-build --wait
+sudo docker compose -p splithome -f compose.prod.yaml exec web python manage.py migrate
+sudo docker compose -p splithome -f compose.prod.yaml exec web python manage.py createsuperuser
+curl -I -H 'Host: splithome.22130870.fs2.jcarlos19.com' http://127.0.0.1:8020/
+sudo docker compose -p splithome -f compose.prod.yaml ps
+sudo docker stats --no-stream
+```
+
+Gunicorn empieza con un worker y dos threads, con límite de contenedor de 224 MiB.
+PostgreSQL usa 20 conexiones máximas, `shared_buffers=32MB`, `work_mem=2MB` y límite
+de 256 MiB. Redis usa `allkeys-lru`, techo de caché de 32 MiB y límite de contenedor
+de 64 MiB. Los límites son techos, y la medición en OCI debe incluir la memoria de
+los cuatro servicios previos y del host. El arranque de Gunicorn espera el healthcheck
+de PostgreSQL. Mantén SELinux en enforcing. Si el proxy devuelve 502 y Gunicorn
+responde por loopback, revisa los AVC con `sudo ausearch -m AVC -ts recent` antes de
+cambiar la política. Los datos están en volúmenes nombrados de Docker.
+
+## DNS, Nginx y HTTPS
+
+1. En la zona autorizada, agrega un registro A para
+   `splithome.22130870.fs2.jcarlos19.com.` apuntando a `129.80.136.208`. Si la zona
+   está alojada en ese `named`, incrementa su serial, ejecuta
+   `sudo named-checkzone <zona> <archivo-de-zona>` y `sudo rndc reload <zona>`.
+2. Desde el Mac, comprueba que `dig +short A splithome.22130870.fs2.jcarlos19.com`
+   devuelve esa IP. Para el desafío HTTP, comprueba que HTTPS y HTTP puedan llegar
+   al Nginx del host por 443 y 80. Los puertos de los contenedores quedan en loopback.
+3. Instala solo el bloque de SplitHome y prueba el conjunto antes de recargar:
+
+```bash
+cd /srv/splithome
+sudo install -m 0644 deploy/splithome.nginx.conf /etc/nginx/conf.d/splithome.conf
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx --redirect -d splithome.22130870.fs2.jcarlos19.com
+sudo nginx -t
+```
+
+Si Certbot aún no está instalado, usa el procedimiento de Certbot para Rocky Linux con
+Nginx. El bloque dedicado sobrescribe `X-Forwarded-Proto` y pasa al backend la IP del
+cliente del proxy único. Comprueba también los cuatro sitios anteriores después de
+recargar.
+
+4. Con HTTPS funcionando, cambia en `.env`:
+
+```dotenv
+SECURE_SSL_REDIRECT=True
+SECURE_HSTS_SECONDS=3600
+HSTS_SOLO_HOST=True
+SESSION_COOKIE_SECURE=True
+CSRF_COOKIE_SECURE=True
+```
+
+`HSTS_SOLO_HOST` documenta la política y silencia solo `security.W005` y
+`security.W021`. La cabecera HSTS cubre el host publicado. Se evita anunciar
+`includeSubDomains` o `preload` para ese dominio. Empieza con una hora al validar el
+certificado y sus renovaciones.
+
+```bash
+sudo docker compose -p splithome -f compose.prod.yaml up -d --no-build --wait
+sudo docker compose -p splithome -f compose.prod.yaml exec web python manage.py check --deploy --fail-level WARNING
+curl -I https://splithome.22130870.fs2.jcarlos19.com/
+```
+
+5. En el sandbox de Stripe, crea un destino de **eventos snapshot** de tu propia cuenta
+   para `https://splithome.22130870.fs2.jcarlos19.com/stripe/webhook/`. Selecciona
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+   `checkout.session.async_payment_failed` y `checkout.session.expired`. Copia la
+   clave de prueba y el secreto de firma **de ese destino** a `.env` y vuelve a ejecutar
+   `sudo docker compose -p splithome -f compose.prod.yaml up -d --no-build --wait`.
+   Comprueba una invitación y una liquidación de prueba desde el sitio publicado.
+
+## Respaldo diario con crond
+
+Prueba el script antes de programarlo. Crea un dump y un archivo de tickets privados.
+Los artefactos se comprueban antes de guardarse. Son capturas separadas. Para una
+restauración consistente de datos y tickets, toma el respaldo durante una ventana
+sin escrituras de SplitHome.
+
+```bash
+sudo /bin/bash /srv/splithome/deploy/respaldo.sh
+sudo ls -l /srv/splithome/resguardos
+sudo tee /etc/cron.d/splithome-respaldo >/dev/null <<'CRON'
+CRON_TZ=America/Monterrey
+20 3 * * * root /bin/bash /srv/splithome/deploy/respaldo.sh
+CRON
+sudo chmod 0644 /etc/cron.d/splithome-respaldo
+```
+
+El script y la tarea se limitan a SplitHome. Una prueba de restauración se hace sobre
+una base separada. Comprueba el uso de disco y la copia fuera de la instancia antes
+de usar el respaldo como única vía de recuperación.

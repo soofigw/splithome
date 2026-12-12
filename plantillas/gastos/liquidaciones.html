@@ -2,21 +2,105 @@
 {% load gastos_formatos %}
 {% block titulo %}Liquidaciones · SplitHome{% endblock %}
 {% block contenido_casa %}
-  <h1 class="h2">Propuesta de liquidación</h1>
+  <h1 class="h2">Liquidaciones</h1>
+  <p class="text-body-secondary">Modo de prueba. Los pagos actualizan los saldos de la demostración y no transfieren fondos reales entre integrantes.</p>
   {% if liquidacion_abierta %}
-    <p class="alert alert-warning">Hay una liquidación pendiente. Los saldos se actualizan cuando se confirma el pago.</p>
+    {% with abierta=liquidacion_abierta %}
+      <section class="card rounded-4 p-3 mb-4">
+        <h2 class="h5">Liquidación abierta · {{ abierta.get_estado_display }}</h2>
+        <p class="mb-2 text-break">{{ abierta.deudor.usuario.email }} → {{ abierta.acreedor.usuario.email }} · {{ abierta.importe_centavos|mxn }} MXN · {{ abierta.get_metodo_display }}</p>
+        {% if abierta.metodo == 'manual' %}
+          <p>El ajuste de prueba se aplica cuando lo confirma quien figura como acreedor.</p>
+          <div class="d-flex gap-2 flex-wrap">
+            {% if membresia_actual.pk == abierta.acreedor_id %}
+              <form method="post" action="{% url 'gastos:resolver_ajuste' organizacion.slug abierta.pk 'confirmar' %}">
+                {% csrf_token %}<button type="submit" class="btn btn-primary">Confirmar ajuste de prueba</button>
+              </form>
+            {% endif %}
+            {% if membresia_actual.pk == abierta.acreedor_id or membresia_actual.pk == abierta.deudor_id %}
+              <form method="post" action="{% url 'gastos:resolver_ajuste' organizacion.slug abierta.pk 'cancelar' %}">
+                {% csrf_token %}<button type="submit" class="btn btn-outline-secondary">Cancelar ajuste</button>
+              </form>
+            {% endif %}
+          </div>
+        {% elif abierta.estado == 'pendiente' %}
+          <p class="mb-0">Hay una liquidación pendiente. Si generaste un cupón OXXO, espera a que Stripe confirme el resultado.</p>
+        {% else %}
+          <p>Hay una liquidación pendiente. Si tu tarjeta fue rechazada, puedes reintentar en el mismo Checkout mientras siga abierto.</p>
+          {% if membresia_actual.pk == abierta.deudor_id %}
+            <form method="post" action="{% url 'gastos:continuar_pago' organizacion.slug abierta.pk %}">
+              {% csrf_token %}<button type="submit" class="btn btn-outline-primary">Continuar o reintentar Checkout</button>
+            </form>
+          {% endif %}
+        {% endif %}
+      </section>
+    {% endwith %}
   {% endif %}
-  <div class="card rounded-4 table-responsive">
+  <h2 class="h5">Propuesta de liquidación</h2>
+  <div class="card rounded-4 table-responsive mb-4">
     <table class="table align-middle mb-0">
-      <thead><tr><th scope="col">Paga</th><th scope="col">Recibe</th><th scope="col" class="text-end">MXN</th></tr></thead>
+      <thead><tr><th scope="col">Paga</th><th scope="col">Recibe</th><th scope="col" class="text-end">MXN</th><th scope="col">Acción</th></tr></thead>
       <tbody>
-        {% for pago in pagos %}
-          <tr><td>{{ pago.deudor.usuario.email }}</td><td>{{ pago.acreedor.usuario.email }}</td>
-              <td class="text-end text-nowrap fw-semibold">{{ pago.importe_centavos|mxn }}</td></tr>
+        {% for opcion in opciones %}
+          {% with pago=opcion.pago %}
+            <tr><td>{{ pago.deudor.usuario.email }}</td><td>{{ pago.acreedor.usuario.email }}</td>
+              <td class="text-end text-nowrap fw-semibold">{{ pago.importe_centavos|mxn }}</td>
+              <td>
+                {% if membresia_actual.pk == pago.deudor.pk and not liquidacion_abierta %}
+                  {% if 'manual' in opcion.metodos %}
+                    <form method="post" action="{% url 'gastos:iniciar_pago' organizacion.slug %}">
+                      {% csrf_token %}
+                      <input type="hidden" name="propuesta" value="{{ opcion.token }}">
+                      <button class="btn btn-sm btn-outline-primary" name="metodo" value="manual">Solicitar ajuste</button>
+                    </form>
+                    <small class="text-body-secondary">Importe menor a $10.00 MXN.</small>
+                  {% elif not opcion.metodos %}
+                    <small class="text-body-secondary">El importe supera el límite de tarjeta.</small>
+                  {% elif stripe_disponible %}
+                    <form class="d-flex flex-wrap gap-2" method="post" action="{% url 'gastos:iniciar_pago' organizacion.slug %}">
+                      {% csrf_token %}
+                      <input type="hidden" name="propuesta" value="{{ opcion.token }}">
+                      <button class="btn btn-sm btn-primary" name="metodo" value="card">Tarjeta</button>
+                      {% if 'oxxo' in opcion.metodos %}
+                        <button class="btn btn-sm btn-outline-primary" name="metodo" value="oxxo">OXXO</button>
+                      {% endif %}
+                    </form>
+                  {% else %}
+                    <small class="text-body-secondary">Stripe de prueba aún no está configurado.</small>
+                  {% endif %}
+                {% else %}
+                  <span aria-label="Sin acción disponible">—</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endwith %}
         {% empty %}
-          <tr><td colspan="3">Todos los saldos están en cero.</td></tr>
+          <tr><td colspan="4">Todos los saldos están en cero.</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  <h2 class="h5">Historial</h2>
+  <div class="card rounded-4 table-responsive">
+    <table class="table align-middle mb-0">
+      <thead><tr><th scope="col">Fecha</th><th scope="col">Paga</th><th scope="col">Recibe</th><th scope="col">Método</th><th scope="col">Estado</th><th class="text-end" scope="col">MXN</th></tr></thead>
+      <tbody>
+        {% for registro in historial %}
+          <tr><td class="text-nowrap">{{ registro.creada_en|date:"d/m/Y" }}</td>
+              <td>{{ registro.deudor.usuario.email }}</td><td>{{ registro.acreedor.usuario.email }}</td>
+              <td>{{ registro.get_metodo_display }}</td><td>{{ registro.get_estado_display }}</td>
+              <td class="text-end text-nowrap">{{ registro.importe_centavos|mxn }}</td></tr>
+        {% empty %}
+          <tr><td colspan="6">Aún no hay liquidaciones registradas.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if historial.has_other_pages %}
+    <nav class="d-flex align-items-center gap-3 mt-3" aria-label="Páginas del historial">
+      {% if historial.has_previous %}<a href="{% querystring page=historial.previous_page_number %}">Anterior</a>{% endif %}
+      <span>Página {{ historial.number }} de {{ historial.paginator.num_pages }}</span>
+      {% if historial.has_next %}<a href="{% querystring page=historial.next_page_number %}">Siguiente</a>{% endif %}
+    </nav>
+  {% endif %}
 {% endblock %}

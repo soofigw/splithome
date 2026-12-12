@@ -1,34 +1,65 @@
+name: splithome
+
 services:
   web:
-    build:
-      context: .
-      dockerfile: Dockerfile.prod
+    image: ${SPLITHOME_IMAGE:-splithome-web:oci}
     ports:
       - 127.0.0.1:${PUERTO_WEB:-8020}:8000
     env_file: .env
+    environment:
+      DEBUG: "False"
     volumes:
       - media:/code/media
       - archivos_privados:/code/archivos_privados
     depends_on:
-      - db
-      - redis
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    mem_limit: 224m
     restart: unless-stopped
+
   media:
+    profiles: ["media-publica"]
     image: nginx:1.29-alpine
     volumes:
       - media:/usr/share/nginx/html/media:ro
     ports:
       - 127.0.0.1:${PUERTO_MEDIA:-8021}:80
+    mem_limit: 32m
     restart: unless-stopped
+
   redis:
     image: redis:8
+    command: ["redis-server", "--maxmemory", "32mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
+    mem_limit: 64m
     restart: unless-stopped
+
   db:
     image: postgres:18
     volumes:
       - postgres_data:/var/lib/postgresql
     environment:
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+    command:
+      - postgres
+      - -c
+      - max_connections=20
+      - -c
+      - shared_buffers=32MB
+      - -c
+      - effective_cache_size=128MB
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=24MB
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+    mem_limit: 256m
     restart: unless-stopped
 
 volumes:

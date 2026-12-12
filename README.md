@@ -142,41 +142,12 @@ miniaturas se guardan en `archivos_privados/`. En producción, Compose monta ese
 solo en el contenedor web. Las descargas pasan por las vistas de la casa y verifican la
 membresía. Incluye el volumen privado junto con PostgreSQL en los respaldos de SplitHome.
 
-## Publicación
+## Stripe de prueba y publicación
 
-Sigue el tema 4.11 con estos cambios:
-
-1. **DNS:** agrega a tu zona el registro de tu proyecto, por ejemplo `citas IN A <ip-de-tu-servidor>`.
-2. **Carpeta:** `/srv/<tu-proyecto>`, con su propio `sftp.json` (`remotePath`), igual que la Librería.
-3. **Puertos:** `compose.prod.yaml` usa `127.0.0.1:8020` para Django y `127.0.0.1:8021` para los archivos subidos, para no chocar con la Librería (8010 y 8011). Si ya los usas, cámbialos con `PUERTO_WEB` y `PUERTO_MEDIA` en el `.env`.
-4. **.env del servidor:** como el de la Librería, con `COMPOSE_FILE=compose.prod.yaml`, `DEBUG=False`, claves nuevas, tu `ALLOWED_HOSTS` y `CSRF_TRUSTED_ORIGINS`, `ALLAUTH_TRUSTED_PROXY_COUNT=1`, `ADMIN_URL`, `ADMINS` y el correo de OCI. Luego `chmod 600 .env`.
-5. **Arranque:** `docker compose up -d --build`, `migrate` y `createsuperuser`.
-6. **Nginx:** `/etc/nginx/conf.d/<tu-proyecto>.conf`:
-
-   ```nginx
-   server {
-       listen 80;
-       server_name citas.tu-zona;
-
-       client_max_body_size 6M;
-
-       location /media/ {
-           proxy_pass http://127.0.0.1:8021;
-       }
-
-       location / {
-           proxy_pass http://127.0.0.1:8020;
-           proxy_set_header Host $host;
-           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-           proxy_set_header X-Forwarded-Proto $scheme;
-       }
-   }
-   ```
-
-   `sudo nginx -t`, `sudo systemctl reload nginx` y `sudo certbot --nginx -d citas.tu-zona`.
-7. **HTTPS:** activa en el `.env` `SECURE_SSL_REDIRECT`, `SECURE_HSTS_SECONDS`, `SESSION_COOKIE_SECURE` y `CSRF_COOKIE_SECURE`, aplica con `docker compose up -d` y revisa con `docker compose exec web python manage.py check --deploy` (solo deben quedar W005 y W021).
-
-Cada actualización: pruebas, commit y push en tu computadora; sincroniza por SFTP; en el servidor, `docker compose up -d --build` y `migrate`.
+Consulta la [guía de Stripe](deploy/STRIPE.md) para configurar el sandbox y Stripe CLI.
+La [guía de OCI](deploy/OCI.md) documenta la imagen AMD64, el proxy HTTPS, los recursos
+de Docker Compose y el respaldo diario. Las credenciales se configuran en archivos
+`.env` separados y se mantienen fuera de Git.
 
 ## Antes de exponer
 

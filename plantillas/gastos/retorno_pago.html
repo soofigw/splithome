@@ -1,0 +1,14 @@
+{% extends "gastos/base.html" %}
+{% load gastos_formatos %}
+{% block titulo %}Estado de la liquidación · SplitHome{% endblock %}
+{% block contenido_casa %}
+  <section class="card rounded-4 formulario p-4">
+    <h1 class="h3">Liquidación de prueba</h1>
+    <p>{{ pago.importe_centavos|mxn }} MXN · {{ pago.get_metodo_display }}</p>
+    <p>Estado: <strong>{{ pago.get_estado_display }}</strong></p>
+    {% if pago.estado == 'reservada' or pago.estado == 'pendiente' %}
+      <p>Stripe todavía no ha confirmado el resultado. Consulta el historial para ver cualquier actualización.</p>
+    {% endif %}
+    <div><a class="btn btn-primary" href="{% url 'gastos:liquidaciones' organizacion.slug %}">Ver liquidaciones</a></div>
+  </section>
+{% endblock %}

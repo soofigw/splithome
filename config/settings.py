@@ -33,6 +33,10 @@ CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=False)
 SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=0)
+# OCI usa HSTS para el host dedicado. No se solicita preload ni se cubren sus descendientes.
+HSTS_SOLO_HOST = env.bool("HSTS_SOLO_HOST", default=False)
+if HSTS_SOLO_HOST and SECURE_HSTS_SECONDS > 0 and not DEBUG:
+    SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 SESSION_COOKIE_SECURE = env.bool("SESSION_COOKIE_SECURE", default=False)
 CSRF_COOKIE_SECURE = env.bool("CSRF_COOKIE_SECURE", default=False)
 
@@ -226,3 +230,9 @@ CRISPY_TEMPLATE_PACK = "bootstrap5"
 
 # Mensajes con las clases de alerta de Bootstrap
 MESSAGE_TAGS = {messages.ERROR: "danger"}
+
+
+# Stripe de prueba. Las claves vacías desactivan Checkout y el webhook.
+STRIPE_SECRET_KEY = env.str("STRIPE_SECRET_KEY", default="")
+STRIPE_WEBHOOK_SECRET = env.str("STRIPE_WEBHOOK_SECRET", default="")
+SPLITHOME_URL = env.str("SPLITHOME_URL", default="http://127.0.0.1:8131").rstrip("/")

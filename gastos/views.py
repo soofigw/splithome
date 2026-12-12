@@ -1,13 +1,17 @@
+import logging
 from pathlib import Path
 
 from django.contrib import messages
 from django.forms import Form
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
 from django.db.models import Q
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.views import View
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
 from django.views.generic import FormView, ListView, TemplateView
 
 from organizaciones.mixins import OrganizacionMixin
@@ -15,9 +19,15 @@ from organizaciones.models import Membresia
 
 from .archivos import TIPOS_ARCHIVO
 from .forms import FormularioCategoria, FormularioFiltros, FormularioGasto
+from .liquidaciones import abrir_checkout, opciones_de_pago, procesar_evento, reservar_pago, resolver_ajuste
 from .models import Categoria, Gasto, Liquidacion
-from .saldos import membresias_con_saldo, proponer_liquidaciones
+from .saldos import membresias_con_saldo
 from .servicios import acciones_disponibles, cambiar_estado, guardar_categoria, guardar_gasto, puede_editar, salir_de_casa
+
+from .stripe_checkout import StripeDatosInvalidos, StripeNoDisponible, stripe_habilitado, verificar_evento
+
+
+logger = logging.getLogger(__name__)
 
 
 class VistaDeCasa(LoginRequiredMixin, OrganizacionMixin):
@@ -150,13 +160,92 @@ class VistaLiquidaciones(VistaDeCasa, TemplateView):
     template_name = "gastos/liquidaciones.html"
 
     def get_context_data(self, **kwargs):
+        opciones = list(opciones_de_pago(self.organizacion))
+        liquidaciones = Liquidacion.objects.filter(organizacion=self.organizacion).select_related(
+            "deudor__usuario", "acreedor__usuario"
+        ).order_by("-creada_en", "pk")
         return super().get_context_data(
-            pagos=proponer_liquidaciones(list(membresias_con_saldo(self.organizacion))),
-            liquidacion_abierta=Liquidacion.objects.filter(
-                organizacion=self.organizacion, estado__in=Liquidacion.ESTADOS_ABIERTOS
-            ).exists(),
+            pagos=[opcion.pago for opcion in opciones], opciones=opciones,
+            liquidacion_abierta=liquidaciones.filter(estado__in=Liquidacion.ESTADOS_ABIERTOS).first(),
+            historial=Paginator(liquidaciones, 20).get_page(self.request.GET.get("page")),
+            stripe_disponible=stripe_habilitado(),
             **kwargs,
         )
+
+
+class VistaIniciarPago(VistaDeCasa, View):
+    def post(self, request, slug):
+        try:
+            liquidacion = reservar_pago(
+                self.membresia, request.POST.get("propuesta", ""), request.POST.get("metodo", "")
+            )
+        except (ValidationError, StripeNoDisponible) as error:
+            messages.error(request, error.messages[0] if isinstance(error, ValidationError) else str(error))
+        else:
+            if liquidacion.metodo == Liquidacion.Metodo.MANUAL:
+                messages.success(request, "Ajuste de prueba solicitado. La otra persona debe confirmarlo.")
+            else:
+                return _ir_a_checkout(request, self.membresia, liquidacion.pk)
+        return redirect("gastos:liquidaciones", slug=slug)
+
+
+class VistaContinuarPago(VistaDeCasa, View):
+    def post(self, request, slug, pk):
+        return _ir_a_checkout(request, self.membresia, pk)
+
+
+def _ir_a_checkout(request, membresia, liquidacion_id):
+    try:
+        url = abrir_checkout(membresia, liquidacion_id)
+    except StripeNoDisponible as error:
+        messages.warning(request, str(error))
+    except StripeDatosInvalidos:
+        logger.error("Stripe devolvió una sesión que no coincide con la liquidación %s.", liquidacion_id)
+        messages.error(request, "No se pudo validar Checkout. La reserva sigue protegida.")
+    else:
+        if url:
+            return redirect(url)
+        messages.info(request, "Consulta el estado de la liquidación en el historial.")
+    return redirect("gastos:liquidaciones", slug=membresia.organizacion.slug)
+
+
+class VistaRetornoPago(VistaDeCasa, TemplateView):
+    template_name = "gastos/retorno_pago.html"
+
+    def get_context_data(self, **kwargs):
+        pago = self.objeto_de_organizacion(Liquidacion.objects.all(), pk=kwargs["pk"])
+        if pago.deudor_id != self.membresia.pk:
+            raise PermissionDenied
+        return super().get_context_data(pago=pago, **kwargs)
+
+
+class VistaResolverAjuste(VistaDeCasa, View):
+    def post(self, request, slug, pk, accion):
+        if accion not in ("confirmar", "cancelar"):
+            raise Http404
+        try:
+            resolver_ajuste(self.membresia, pk, confirmar=accion == "confirmar")
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+        else:
+            mensaje = "Ajuste de prueba confirmado." if accion == "confirmar" else "Ajuste cancelado."
+            messages.success(request, mensaje)
+        return redirect("gastos:liquidaciones", slug=slug)
+
+
+@csrf_exempt
+@require_POST
+def webhook_stripe(request):
+    try:
+        evento = verificar_evento(request.body, request.headers.get("Stripe-Signature", ""))
+        procesar_evento(evento)
+    except StripeDatosInvalidos as error:
+        logger.warning("Webhook de Stripe rechazado: %s", error)
+        return HttpResponse(status=400)
+    except StripeNoDisponible as error:
+        logger.warning("Webhook de Stripe pendiente de reintento: %s", error)
+        return HttpResponse(status=503)
+    return HttpResponse(status=200)
 
 
 class VistaSalir(VistaDeCasa, FormView):

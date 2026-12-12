@@ -8,6 +8,7 @@ from django.shortcuts import get_object_or_404
 
 from organizaciones.models import Membresia, Organizacion
 
+from .avisos import avisar_gasto_devuelto
 from .models import Categoria, CambioEstadoGasto, Gasto, Liquidacion, Reparto
 from .repartos import calcular_reparto
 from .saldos import membresias_con_saldo
@@ -30,11 +31,15 @@ ACCIONES_POR_ESTADO = {
 }
 
 
-def _bloquear_casa(membresia):
-    casa = get_object_or_404(
-        Organizacion.objects.select_for_update(), pk=membresia.organizacion_id,
+def bloquear_organizacion(organizacion_id):
+    return get_object_or_404(
+        Organizacion.objects.select_for_update(), pk=organizacion_id,
         estado=Organizacion.Estado.APROBADA,
     )
+
+
+def bloquear_casa(membresia):
+    casa = bloquear_organizacion(membresia.organizacion_id)
     actor = get_object_or_404(casa.membresias, pk=membresia.pk, activa=True)
     return casa, actor
 
@@ -106,7 +111,7 @@ def guardar_gasto(
     nuevos_archivos = []
     try:
         with transaction.atomic():
-            casa, actor = _bloquear_casa(membresia)
+            casa, actor = bloquear_casa(membresia)
             gasto = get_object_or_404(Gasto, organizacion=casa, pk=gasto_id) if gasto_id else Gasto(
                 organizacion=casa, autor=actor
             )
@@ -165,7 +170,7 @@ def _guardar_ticket(gasto, ticket, nuevos_archivos):
 
 @transaction.atomic
 def cambiar_estado(membresia, gasto_id, accion, comentario):
-    casa, actor = _bloquear_casa(membresia)
+    casa, actor = bloquear_casa(membresia)
     gasto = get_object_or_404(Gasto, organizacion=casa, pk=gasto_id)
     if accion not in TRANSICIONES:
         raise ValidationError("Acción desconocida.")
@@ -192,12 +197,14 @@ def cambiar_estado(membresia, gasto_id, accion, comentario):
     if Estado.APROBADO in (anterior, nuevo):
         _proteger_saldos_inactivos(casa)
     _registrar_historial(gasto, actor, anterior, comentario)
+    if nuevo == Estado.DEVUELTO:
+        transaction.on_commit(lambda: avisar_gasto_devuelto(gasto, comentario), robust=True)
     return gasto
 
 
 @transaction.atomic
 def salir_de_casa(membresia):
-    casa, actor = _bloquear_casa(membresia)
+    casa, actor = bloquear_casa(membresia)
     _bloquear_si_hay_pago(casa)
     if membresias_con_saldo(casa).get(pk=actor.pk).saldo != 0:
         raise ValidationError("Liquida tu saldo antes de salir de la casa.")
@@ -215,7 +222,7 @@ def salir_de_casa(membresia):
 
 @transaction.atomic
 def guardar_categoria(membresia, nombre, activa=True, categoria_id=None):
-    casa, actor = _bloquear_casa(membresia)
+    casa, actor = bloquear_casa(membresia)
     if not _es_admin(actor):
         raise PermissionDenied
     categoria = get_object_or_404(Categoria, organizacion=casa, pk=categoria_id) if categoria_id else (

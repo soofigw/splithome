@@ -120,6 +120,11 @@ class CambioEstadoGasto(models.Model):
 
 
 class Liquidacion(models.Model):
+    class Metodo(models.TextChoices):
+        TARJETA = "card", "Tarjeta"
+        OXXO = "oxxo", "OXXO"
+        MANUAL = "manual", "Ajuste de prueba"
+
     class Estado(models.TextChoices):
         RESERVADA = "reservada", "Reservada"
         PENDIENTE = "pendiente", "Pendiente"
@@ -139,6 +144,7 @@ class Liquidacion(models.Model):
     )
     importe_centavos = models.PositiveBigIntegerField()
     estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.RESERVADA)
+    metodo = models.CharField(max_length=8, choices=Metodo.choices, default=Metodo.TARJETA)
     sesion_stripe = models.CharField(max_length=255, unique=True, null=True, blank=True)
     pago_stripe = models.CharField(max_length=255, unique=True, null=True, blank=True)
     creada_en = models.DateTimeField(auto_now_add=True)
@@ -154,6 +160,9 @@ class Liquidacion(models.Model):
                 name="liquidacion_abierta_por_casa",
             ),
             models.CheckConstraint(condition=Q(importe_centavos__gt=0), name="liquidacion_importe_positivo"),
+            models.CheckConstraint(
+                condition=Q(metodo__in=["card", "oxxo", "manual"]), name="liquidacion_metodo_valido"
+            ),
             models.CheckConstraint(condition=~Q(deudor=F("acreedor")), name="liquidacion_personas_distintas"),
             models.CheckConstraint(
                 condition=Q(estado__in=["reservada", "pendiente", "confirmada", "fallida", "expirada"]),

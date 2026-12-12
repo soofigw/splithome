@@ -17,5 +17,9 @@ urlpatterns = [
     path("categorias/<uuid:pk>/editar/", views.VistaFormularioCategoria.as_view(), name="categoria_editar"),
     path("saldos/", views.VistaSaldos.as_view(), name="saldos"),
     path("liquidaciones/", views.VistaLiquidaciones.as_view(), name="liquidaciones"),
+    path("liquidaciones/iniciar/", views.VistaIniciarPago.as_view(), name="iniciar_pago"),
+    path("liquidaciones/<uuid:pk>/continuar/", views.VistaContinuarPago.as_view(), name="continuar_pago"),
+    path("liquidaciones/<uuid:pk>/retorno/", views.VistaRetornoPago.as_view(), name="retorno_pago"),
+    path("liquidaciones/<uuid:pk>/ajuste/<slug:accion>/", views.VistaResolverAjuste.as_view(), name="resolver_ajuste"),
     path("salir/", views.VistaSalir.as_view(), name="salir"),
 ]

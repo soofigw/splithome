@@ -1,0 +1,9 @@
+{% load gastos_formatos %}<!doctype html>
+<html lang="es">
+<body>
+  <h1>Liquidación de prueba confirmada</h1>
+  <p>Se registraron {{ liquidacion.importe_centavos|mxn }} MXN en {{ liquidacion.organizacion.nombre }} mediante {{ liquidacion.get_metodo_display }}.</p>
+  <p>Los saldos de la demostración se actualizaron. SplitHome no transfiere fondos reales.</p>
+  <p><a href="{{ enlace }}">Ver liquidaciones</a></p>
+</body>
+</html>

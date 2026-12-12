@@ -1,0 +1,8 @@
+{% load gastos_formatos %}{% autoescape off %}Se confirmó una liquidación de prueba en {{ liquidacion.organizacion.nombre }}.
+
+Importe: {{ liquidacion.importe_centavos|mxn }} MXN
+Método: {{ liquidacion.get_metodo_display }}
+
+Los saldos de la demostración se actualizaron. SplitHome no transfiere fondos reales.
+{{ enlace }}
+{% endautoescape %}

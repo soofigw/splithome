@@ -24,4 +24,4 @@ RUN useradd --create-home django && mkdir -p media archivos_privados && chown dj
 USER django
 
 # Servidor de producción
-CMD ["gunicorn", "config.wsgi", "--bind", "0.0.0.0:8000", "--workers", "3"]
+CMD ["gunicorn", "config.wsgi", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "2", "--timeout", "45"]

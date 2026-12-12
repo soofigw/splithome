@@ -1,0 +1,6 @@
+{% autoescape off %}Tu gasto "{{ gasto.descripcion }}" en {{ gasto.organizacion.nombre }} fue devuelto para su corrección.
+
+Motivo: {{ comentario }}
+
+Abre el gasto en {{ enlace }}
+{% endautoescape %}

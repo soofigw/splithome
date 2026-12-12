@@ -3,7 +3,10 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 
+from gastos.views import webhook_stripe
+
 urlpatterns = [
+    path("stripe/webhook/", webhook_stripe, name="webhook_stripe"),
     path(settings.ADMIN_URL, admin.site.urls),
     path("cuentas/", include("allauth.urls")),
     path("o/<slug:slug>/", include("gastos.urls")),

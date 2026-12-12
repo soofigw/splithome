@@ -68,12 +68,12 @@ class CambioEstadoAdmin(AdministracionSoloLectura):
 
 @admin.register(Liquidacion)
 class LiquidacionAdmin(AdministracionSoloLectura):
-    list_display = ["organizacion", "deudor", "acreedor", "importe_centavos", "estado"]
+    list_display = ["organizacion", "deudor", "acreedor", "importe_centavos", "metodo", "estado"]
     list_select_related = [
         "organizacion", "deudor__usuario", "deudor__organizacion",
         "acreedor__usuario", "acreedor__organizacion",
     ]
-    list_filter = ["estado"]
+    list_filter = ["estado", "metodo"]
     search_fields = ["organizacion__nombre", "deudor__usuario__email", "acreedor__usuario__email"]
 
 
