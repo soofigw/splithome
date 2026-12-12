@@ -1,0 +1,6 @@
+Te invitaron a la casa {{ organizacion.nombre|safe }} en SplitHome.
+
+Tu rol será {{ rol }}. Inicia sesión con esta dirección ya verificada y abre:
+{{ enlace }}
+
+El enlace vence en tres días y solo se puede usar una vez.

@@ -1,0 +1,13 @@
+from django.urls import path
+
+from . import views
+
+app_name = "organizaciones"
+
+urlpatterns = [
+    path("casas/", views.VistaOrganizaciones.as_view(), name="lista"),
+    path("casas/nueva/", views.VistaRegistrarOrganizacion.as_view(), name="registrar"),
+    path("invitaciones/<str:token>/", views.VistaAceptarInvitacion.as_view(), name="aceptar"),
+    path("o/<slug:slug>/", views.VistaOrganizacion.as_view(), name="detalle"),
+    path("o/<slug:slug>/invitar/", views.VistaInvitar.as_view(), name="invitar"),
+]

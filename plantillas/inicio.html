@@ -1,12 +1,15 @@
 {% extends "_base.html" %}
-
-{% block titulo %}Inicio{% endblock titulo %}
-
+{% block titulo %}SplitHome{% endblock %}
 {% block contenido %}
-  <h1>Mi proyecto</h1>
-  {% if user.is_authenticated %}
-    <p>Hola, {{ user.email }}. Qué bueno verte de nuevo.</p>
-  {% else %}
-    <p>Te damos la bienvenida.</p>
-  {% endif %}
-{% endblock contenido %}
+  <section class="portada rounded-4 p-4 p-md-5">
+    <h1 class="display-5 fw-semibold">Tu casa, cuentas claras</h1>
+    {% if user.is_authenticated %}
+      <p class="lead">Hola, {{ user.email }}. Elige una casa para continuar.</p>
+      <a class="btn btn-primary" href="{% url 'organizaciones:lista' %}">Ver mis casas</a>
+    {% else %}
+      <p class="lead">Organiza los gastos de las personas con quienes compartes casa.</p>
+      <a class="btn btn-primary" href="{% url 'account_signup' %}">Crear cuenta</a>
+      <a class="btn btn-outline-primary" href="{% url 'account_login' %}">Iniciar sesión</a>
+    {% endif %}
+  </section>
+{% endblock %}

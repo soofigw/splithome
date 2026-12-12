@@ -1,0 +1,12 @@
+{% extends "_base.html" %}
+{% block titulo %}Aceptar invitación · SplitHome{% endblock %}
+{% block contenido %}
+  <div class="card rounded-4 p-4 formulario">
+    <h1 class="h3 text-break">Únete a {{ invitacion.organizacion.nombre }}</h1>
+    <p>Rol asignado: {{ invitacion.get_rol_display }}.</p>
+    <form method="post">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-primary">Aceptar invitación</button>
+    </form>
+  </div>
+{% endblock %}

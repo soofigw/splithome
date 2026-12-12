@@ -1,7 +1,40 @@
-body {
-  background: #f8fafc;
+:root {
+  --bs-body-bg: #f7f9f8;
+  --bs-body-color: #1a2923;
+  --bs-link-color: #047857;
+  --bs-link-hover-color: #065f46;
 }
 
-h1 {
-  color: #24467b;
+h1, h2 {
+  color: #13382b;
+}
+
+.navbar, .card {
+  background-color: #fff;
+}
+
+.portada {
+  background-color: #e5f4ed;
+}
+
+.formulario {
+  max-width: 38rem;
+}
+
+.btn-primary {
+  --bs-btn-bg: #047857;
+  --bs-btn-border-color: #047857;
+  --bs-btn-hover-bg: #065f46;
+  --bs-btn-hover-border-color: #065f46;
+  --bs-btn-active-bg: #064e3b;
+  --bs-btn-active-border-color: #064e3b;
+}
+
+.btn-outline-primary {
+  --bs-btn-color: #047857;
+  --bs-btn-border-color: #047857;
+  --bs-btn-hover-bg: #047857;
+  --bs-btn-hover-border-color: #047857;
+  --bs-btn-active-bg: #065f46;
+  --bs-btn-active-border-color: #065f46;
 }
