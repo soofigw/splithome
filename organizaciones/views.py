@@ -6,6 +6,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import EmailMultiAlternatives
 from django.db import IntegrityError
+from django.db.models import Count, Q, Sum
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -13,6 +14,8 @@ from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.cache import never_cache
 from django.views.generic import FormView, ListView, TemplateView
+
+from gastos.models import Gasto
 
 from .forms import FormularioInvitacion, FormularioOrganizacion
 from .mixins import OrganizacionMixin
@@ -60,7 +63,13 @@ class VistaOrganizacion(LoginRequiredMixin, OrganizacionMixin, TemplateView):
     template_name = "organizaciones/detalle.html"
 
     def get_context_data(self, **kwargs):
+        resumen = Gasto.objects.filter(organizacion=self.organizacion).aggregate(
+            total=Sum("importe_centavos", filter=Q(estado=Gasto.Estado.APROBADO), default=0),
+            aprobados=Count("pk", filter=Q(estado=Gasto.Estado.APROBADO)),
+            en_revision=Count("pk", filter=Q(estado=Gasto.Estado.REVISION)),
+        )
         return super().get_context_data(
+            resumen=resumen,
             miembros=self.organizacion.membresias.filter(activa=True)
             .select_related("usuario").order_by("usuario__email", "pk"),
             **kwargs,

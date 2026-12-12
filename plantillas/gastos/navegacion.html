@@ -1,0 +1,9 @@
+<nav class="nav nav-pills flex-wrap gap-1 mb-4" aria-label="Navegación de la casa">
+  <a class="nav-link" href="{% url 'organizaciones:detalle' organizacion.slug %}">Inicio de la casa</a>
+  <a class="nav-link" href="{% url 'gastos:lista' organizacion.slug %}">Gastos</a>
+  <a class="nav-link" href="{% url 'gastos:saldos' organizacion.slug %}">Saldos</a>
+  <a class="nav-link" href="{% url 'gastos:liquidaciones' organizacion.slug %}">Liquidaciones</a>
+  {% if membresia_actual.rol == 'administrador' %}
+    <a class="nav-link" href="{% url 'gastos:categorias' organizacion.slug %}">Categorías</a>
+  {% endif %}
+</nav>

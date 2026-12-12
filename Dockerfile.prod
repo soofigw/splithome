@@ -20,7 +20,7 @@ COPY . .
 RUN SECRET_KEY=solo-para-construir DATABASE_URL=sqlite:// python manage.py collectstatic --noinput
 
 # Usuario sin privilegios
-RUN useradd --create-home django && mkdir -p media && chown django:django media
+RUN useradd --create-home django && mkdir -p media archivos_privados && chown django:django media archivos_privados
 USER django
 
 # Servidor de producción

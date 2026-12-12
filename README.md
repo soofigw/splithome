@@ -135,6 +135,13 @@ Los grupos de tu proyecto créalos en el sitio de administración, tanto en tu c
 
 `MEDIA_URL`, `MEDIA_ROOT` y Pillow ya están configurados. Agrega el `ImageField` o `FileField` a tu modelo, con `upload_to` y un validador de tamaño, y usa `enctype="multipart/form-data"` en el formulario (tema 4.5).
 
+## Tickets de SplitHome
+
+El formulario admite JPEG, PNG, WebP y PDF de hasta 5 MB. Los archivos originales y sus
+miniaturas se guardan en `archivos_privados/`. En producción, Compose monta ese volumen
+solo en el contenedor web. Las descargas pasan por las vistas de la casa y verifican la
+membresía. Incluye el volumen privado junto con PostgreSQL en los respaldos de SplitHome.
+
 ## Publicación
 
 Sigue el tema 4.11 con estos cambios:
@@ -151,7 +158,7 @@ Sigue el tema 4.11 con estos cambios:
        listen 80;
        server_name citas.tu-zona;
 
-       client_max_body_size 3M;
+       client_max_body_size 6M;
 
        location /media/ {
            proxy_pass http://127.0.0.1:8021;

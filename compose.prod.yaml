@@ -8,6 +8,7 @@ services:
     env_file: .env
     volumes:
       - media:/code/media
+      - archivos_privados:/code/archivos_privados
     depends_on:
       - db
       - redis
@@ -33,3 +34,4 @@ services:
 volumes:
   postgres_data:
   media:
+  archivos_privados:

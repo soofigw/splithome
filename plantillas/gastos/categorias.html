@@ -1,0 +1,20 @@
+{% extends "gastos/base.html" %}
+{% block titulo %}Categorías · SplitHome{% endblock %}
+{% block contenido_casa %}
+  <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-3">
+    <h1 class="h2 mb-0">Categorías</h1>
+    <a class="btn btn-primary" href="{% url 'gastos:categoria_nueva' organizacion.slug %}">Nueva categoría</a>
+  </div>
+  <ul class="list-group">
+    {% for categoria in categorias %}
+      <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="text-break">{{ categoria.nombre }}
+          {% if not categoria.activa %}<span class="badge text-bg-secondary">Archivada</span>{% endif %}
+        </div>
+        <a href="{% url 'gastos:categoria_editar' organizacion.slug categoria.pk %}">Editar</a>
+      </li>
+    {% empty %}
+      <li class="list-group-item">Aún no hay categorías en esta casa.</li>
+    {% endfor %}
+  </ul>
+{% endblock %}

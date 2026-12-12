@@ -1,0 +1,68 @@
+{% extends "gastos/base.html" %}
+{% load gastos_formatos %}
+{% block titulo %}{{ gasto.descripcion }} · SplitHome{% endblock %}
+{% block contenido_casa %}
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <div>
+      {% include "gastos/estado.html" %}
+      <h1 class="h2 text-break">{{ gasto.descripcion }}</h1>
+      <p class="text-body-secondary mb-0">{{ gasto.categoria }} · {{ gasto.fecha|date:"d/m/Y" }}</p>
+    </div>
+    {% if editar %}<a class="btn btn-outline-primary" href="{% url 'gastos:editar' organizacion.slug gasto.pk %}">Editar gasto</a>{% endif %}
+  </div>
+  <div class="row g-3">
+    <section class="col-md-7">
+      <div class="card rounded-4 p-3 h-100">
+        <h2 class="h5">Reparto</h2>
+        <p><strong>{{ gasto.importe_centavos|mxn }} MXN</strong> · {{ gasto.get_modalidad_display }}</p>
+        <p class="text-break">Pagó {{ gasto.pagador.usuario.email }}</p>
+        <ul class="list-group list-group-flush">
+          {% for reparto in repartos %}
+            <li class="list-group-item d-flex flex-wrap justify-content-between gap-2">
+              <span class="text-break">{{ reparto.participante.usuario.email }}</span>
+              <strong>{{ reparto.importe_centavos|mxn }}</strong>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </section>
+    {% if gasto.ticket %}
+      <section class="col-md-5">
+        <div class="card rounded-4 p-3 h-100">
+          <h2 class="h5">Ticket</h2>
+          {% if gasto.miniatura %}
+            <img class="img-fluid rounded mb-3 align-self-start" src="{% url 'gastos:miniatura' organizacion.slug gasto.pk %}" alt="Miniatura del ticket">
+          {% endif %}
+          <a href="{% url 'gastos:ticket' organizacion.slug gasto.pk %}">Descargar ticket</a>
+        </div>
+      </section>
+    {% endif %}
+  </div>
+  {% if acciones %}
+    <section class="card rounded-4 p-3 my-3">
+      <h2 class="h5">Acciones</h2>
+      <div class="row g-3">
+      {% for clave, etiqueta, requiere_motivo in acciones %}
+        <form class="col-md" method="post" action="{% url 'gastos:estado' organizacion.slug gasto.pk clave %}">
+          {% csrf_token %}
+          <label class="form-label" for="comentario-{{ clave }}">{% if requiere_motivo %}Motivo{% else %}Comentario opcional{% endif %}</label>
+          <input id="comentario-{{ clave }}" name="comentario" class="form-control mb-2" maxlength="500" {% if requiere_motivo %}required{% endif %}>
+          <button type="submit" class="btn {% if clave == 'anular' %}btn-outline-danger{% else %}btn-outline-primary{% endif %}">{{ etiqueta }}</button>
+        </form>
+      {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+  <section class="card rounded-4 p-3 my-3">
+    <h2 class="h5">Historial</h2>
+    <ul class="list-group list-group-flush">
+      {% for cambio in historial %}
+        <li class="list-group-item">
+          <strong>{% if cambio.anterior %}{{ cambio.get_anterior_display }} → {% endif %}{{ cambio.get_nuevo_display }}</strong>
+          <div class="small text-body-secondary text-break">{{ cambio.actor.usuario.email }} · {{ cambio.fecha|date:"d/m/Y H:i" }}</div>
+          {% if cambio.comentario %}<p class="mb-0 text-break">{{ cambio.comentario }}</p>{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endblock %}

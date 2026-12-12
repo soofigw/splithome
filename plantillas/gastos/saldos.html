@@ -1,0 +1,23 @@
+{% extends "gastos/base.html" %}
+{% load gastos_formatos %}
+{% block titulo %}Saldos · SplitHome{% endblock %}
+{% block contenido_casa %}
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="h2 mb-0">Saldos</h1>
+    <a class="btn btn-primary" href="{% url 'gastos:liquidaciones' organizacion.slug %}">Ver propuesta de liquidación</a>
+  </div>
+  <div class="card rounded-4 table-responsive">
+    <table class="table align-middle mb-0">
+      <thead><tr><th scope="col">Integrante</th><th scope="col">Situación</th><th scope="col" class="text-end">Saldo MXN</th></tr></thead>
+      <tbody>
+        {% for miembro in saldos %}
+          <tr>
+            <td>{{ miembro.usuario.email }}</td>
+            <td>{% if miembro.saldo < 0 %}Debe pagar{% elif miembro.saldo > 0 %}Le deben{% else %}En cero{% endif %}</td>
+            <td class="text-end text-nowrap fw-semibold">{{ miembro.saldo|mxn }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

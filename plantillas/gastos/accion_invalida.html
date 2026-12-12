@@ -1,0 +1,7 @@
+{% extends "gastos/base.html" %}
+{% block titulo %}Acción rechazada · SplitHome{% endblock %}
+{% block contenido_casa %}
+  <h1 class="h3">No se pudo cambiar el estado</h1>
+  {% for error in errores %}<p class="alert alert-danger">{{ error }}</p>{% endfor %}
+  <a class="btn btn-outline-primary" href="{% url 'gastos:detalle' organizacion.slug gasto_id %}">Volver al gasto</a>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "gastos/base.html" %}
+{% load crispy_forms_tags gastos_formatos %}
+{% block titulo %}Gastos · SplitHome{% endblock %}
+{% block contenido_casa %}
+  <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-3">
+    <h1 class="h2 mb-0">Gastos</h1>
+    <a class="btn btn-primary" href="{% url 'gastos:nuevo' organizacion.slug %}">Nuevo gasto</a>
+  </div>
+  <form method="get" class="card rounded-4 p-3 mb-3">
+    <div class="row">
+      {% for campo in filtros %}
+        <div class="col-sm-6 col-lg-4">{{ campo|as_crispy_field }}</div>
+      {% endfor %}
+    </div>
+    <div>
+      <button class="btn btn-outline-primary" type="submit">Filtrar</button>
+      <a class="btn btn-link" href="{% url 'gastos:lista' organizacion.slug %}">Limpiar</a>
+    </div>
+  </form>
+  <div class="card rounded-4 table-responsive">
+    <table class="table align-middle mb-0">
+      <thead><tr><th scope="col">Gasto</th><th scope="col">Pagador</th><th scope="col">Fecha</th><th scope="col">Estado</th><th scope="col" class="text-end">MXN</th></tr></thead>
+      <tbody>
+        {% for gasto in gastos %}
+          <tr>
+            <td><a href="{% url 'gastos:detalle' organizacion.slug gasto.pk %}">{{ gasto.descripcion }}</a>
+                <div class="small text-body-secondary">{{ gasto.categoria.nombre }}</div></td>
+            <td>{{ gasto.pagador.usuario.email }}</td>
+            <td class="text-nowrap">{{ gasto.fecha|date:"d/m/Y" }}</td>
+            <td>{% include "gastos/estado.html" %}</td>
+            <td class="text-end text-nowrap">{{ gasto.importe_centavos|mxn }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5">No hay gastos con estos filtros.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if is_paginated %}
+    <nav class="d-flex align-items-center justify-content-between gap-2 mt-3" aria-label="Páginas de gastos">
+      {% if page_obj.has_previous %}
+        <a class="btn btn-outline-primary" href="{% querystring page=page_obj.previous_page_number %}">Anterior</a>
+      {% endif %}
+      <span>Página {{ page_obj.number }} de {{ paginator.num_pages }}</span>
+      {% if page_obj.has_next %}
+        <a class="btn btn-outline-primary" href="{% querystring page=page_obj.next_page_number %}">Siguiente</a>
+      {% endif %}
+    </nav>
+  {% endif %}
+{% endblock %}

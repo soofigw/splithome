@@ -1,0 +1,14 @@
+{% extends "gastos/base.html" %}
+{% block titulo %}Salir de la casa · SplitHome{% endblock %}
+{% block contenido_casa %}
+  <div class="card rounded-4 p-4 formulario">
+    <h1 class="h3">Salir de {{ organizacion.nombre }}</h1>
+    <p>Para salir, tu saldo debe estar en cero y tus operaciones deben estar resueltas.</p>
+    <form method="post">
+      {% csrf_token %}
+      {% for error in form.non_field_errors %}<p class="alert alert-danger">{{ error }}</p>{% endfor %}
+      <button type="submit" class="btn btn-outline-danger">Confirmar salida</button>
+      <a class="btn btn-link" href="{% url 'organizaciones:detalle' organizacion.slug %}">Cancelar</a>
+    </form>
+  </div>
+{% endblock %}

@@ -1,4 +1,5 @@
 {% extends "_base.html" %}
+{% load gastos_formatos %}
 {% block titulo %}{{ organizacion.nombre }} · SplitHome{% endblock %}
 {% block contenido %}
   <a class="link-secondary" href="{% url 'organizaciones:lista' %}">Cambiar de casa</a>
@@ -11,6 +12,12 @@
       <a class="btn btn-primary" href="{% url 'organizaciones:invitar' organizacion.slug %}">Invitar a la casa</a>
     {% endif %}
   </div>
+  {% include "gastos/navegacion.html" %}
+  <div class="row g-3 mb-4">
+    <div class="col-sm"><div class="card rounded-4 p-3 h-100"><span class="text-body-secondary">Total aprobado</span><strong class="fs-4">{{ resumen.total|mxn }} MXN</strong></div></div>
+    <div class="col-sm"><div class="card rounded-4 p-3 h-100"><span class="text-body-secondary">Gastos aprobados</span><strong class="fs-4">{{ resumen.aprobados }}</strong></div></div>
+    <div class="col-sm"><div class="card rounded-4 p-3 h-100"><span class="text-body-secondary">Gastos en revisión</span><strong class="fs-4">{{ resumen.en_revision }}</strong></div></div>
+  </div>
   <section class="card rounded-4 shadow-sm">
     <h2 class="h5 p-3 mb-0">Miembros</h2>
     <ul class="list-group list-group-flush">
@@ -22,4 +29,5 @@
       {% endfor %}
     </ul>
   </section>
+  <a class="btn btn-link link-danger my-3 px-0" href="{% url 'gastos:salir' organizacion.slug %}">Salir de la casa</a>
 {% endblock %}

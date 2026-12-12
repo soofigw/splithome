@@ -1,0 +1,51 @@
+{% extends "gastos/base.html" %}
+{% load crispy_forms_tags static %}
+{% block titulo %}{% if gasto %}Editar gasto{% else %}Nuevo gasto{% endif %} · SplitHome{% endblock %}
+{% block contenido_casa %}
+  <h1 class="h2">{% if gasto %}Editar gasto{% else %}Nuevo gasto{% endif %}</h1>
+  {% if not form.categoria.field.queryset.exists %}
+    <div class="alert alert-info">
+      Esta casa necesita una categoría antes de registrar un gasto.
+      {% if membresia_actual.rol == 'administrador' %}
+        <a class="alert-link" href="{% url 'gastos:categoria_nueva' organizacion.slug %}">Crear categoría</a>
+      {% endif %}
+    </div>
+  {% endif %}
+  <form method="post" enctype="multipart/form-data" class="card rounded-4 p-3 p-md-4" id="formulario-gasto">
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}<p class="alert alert-danger">{{ error }}</p>{% endfor %}
+    {{ form.descripcion|as_crispy_field }}
+    <div class="row">
+      <div class="col-sm-6">{{ form.categoria|as_crispy_field }}</div>
+      <div class="col-sm-6">{{ form.fecha|as_crispy_field }}</div>
+      <div class="col-sm-6">{{ form.importe|as_crispy_field }}</div>
+      <div class="col-sm-6">{{ form.pagador|as_crispy_field }}</div>
+    </div>
+    {{ form.modalidad|as_crispy_field }}
+    <fieldset class="mb-3">
+      <legend class="h5">Participantes</legend>
+      {{ form.participantes.errors }}
+      <p class="small text-body-secondary" id="ayuda-reparto">Selecciona a las personas. Para porcentajes o montos exactos, indica el valor de cada persona.</p>
+      {% for opcion, valor in form.filas_participantes %}
+        <div class="row align-items-center border-bottom py-2" data-participante>
+          <div class="col-sm-6 text-break">{{ opcion }}</div>
+          <div class="col-sm-6" data-valor>{{ valor|as_crispy_field }}</div>
+        </div>
+      {% endfor %}
+    </fieldset>
+    {% if gasto.ticket %}
+      <p><a href="{% url 'gastos:ticket' organizacion.slug gasto.pk %}">Descargar ticket actual</a></p>
+    {% endif %}
+    {{ form.ticket|as_crispy_field }}
+    {% if form.comentario %}{{ form.comentario|as_crispy_field }}{% endif %}
+    <div>
+      <button type="submit" class="btn btn-primary">Guardar gasto</button>
+      {% if gasto %}
+        <a class="btn btn-link" href="{% url 'gastos:detalle' organizacion.slug gasto.pk %}">Cancelar</a>
+      {% else %}
+        <a class="btn btn-link" href="{% url 'gastos:lista' organizacion.slug %}">Cancelar</a>
+      {% endif %}
+    </div>
+  </form>
+  <script defer src="{% static 'js/reparto.js' %}"></script>
+{% endblock %}
