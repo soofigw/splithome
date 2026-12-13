@@ -1,4 +1,6 @@
+import csv
 import logging
+from decimal import Decimal
 from pathlib import Path
 
 from django.contrib import messages
@@ -7,7 +9,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Q
-from django.http import FileResponse, Http404, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse, StreamingHttpResponse
 from django.shortcuts import redirect, render
 from django.views import View
 from django.views.decorators.csrf import csrf_exempt
@@ -18,6 +20,7 @@ from organizaciones.mixins import OrganizacionMixin
 from organizaciones.models import Membresia
 
 from .archivos import TIPOS_ARCHIVO
+from .dashboard import FiltroPeriodo, gastos_del_periodo
 from .forms import FormularioCategoria, FormularioFiltros, FormularioGasto
 from .liquidaciones import abrir_checkout, opciones_de_pago, procesar_evento, reservar_pago, resolver_ajuste
 from .models import Categoria, Gasto, Liquidacion
@@ -62,6 +65,49 @@ class VistaGastos(VistaDeCasa, ListView):
 
     def get_context_data(self, **kwargs):
         return super().get_context_data(filtros=self.filtros, **kwargs)
+
+
+def _texto_csv(valor):
+    if valor.startswith(("\t", "\r", "\n")) or valor.lstrip(" \t\r\n\v\f\u00a0\u200b\ufeff").startswith(
+        ("=", "+", "-", "@", "＝", "＋", "－", "＠")
+    ):
+        return "'" + valor
+    return valor
+
+
+class _FilaCSV:
+    def write(self, texto):
+        return texto
+
+
+class VistaExportarGastos(VistaDeCasa, View):
+    def get(self, request, slug):
+        filtro = FiltroPeriodo(request.GET)
+        if not filtro.is_valid():
+            return HttpResponse("Selecciona un mes y un año válidos.", status=400)
+        gastos = gastos_del_periodo(self.organizacion, filtro).select_related(
+            "categoria", "pagador__usuario"
+        ).order_by("fecha", "pk")
+        periodo = filtro.rango()[0].strftime("%Y-%m") if filtro.cleaned_data["mes"] else str(
+            filtro.cleaned_data["anio"]
+        )
+        respuesta = StreamingHttpResponse(self.filas(gastos), content_type="text/csv; charset=utf-8")
+        respuesta["Content-Disposition"] = f'attachment; filename="gastos-{slug}-{periodo}.csv"'
+        respuesta["Cache-Control"] = "private, no-store"
+        return respuesta
+
+    @staticmethod
+    def filas(gastos):
+        escritor = csv.writer(_FilaCSV(), quoting=csv.QUOTE_ALL)
+        yield "\ufeff" + escritor.writerow(
+            ["Fecha", "Descripción", "Categoría", "Pagador", "Importe MXN", "Estado", "Modalidad"]
+        )
+        for gasto in gastos.iterator(chunk_size=500):
+            yield escritor.writerow([
+                gasto.fecha.isoformat(), _texto_csv(gasto.descripcion), _texto_csv(gasto.categoria.nombre),
+                _texto_csv(gasto.pagador.usuario.email), f"{Decimal(gasto.importe_centavos) / 100:.2f}",
+                gasto.get_estado_display(), gasto.get_modalidad_display(),
+            ])
 
 
 class VistaDetalleGasto(VistaDeCasa, TemplateView):

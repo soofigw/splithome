@@ -2,9 +2,9 @@
 {% load crispy_forms_tags gastos_formatos %}
 {% block titulo %}Gastos · SplitHome{% endblock %}
 {% block contenido_casa %}
-  <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-3">
+  <div class="pagina-cabecera">
     <h1 class="h2 mb-0">Gastos</h1>
-    <a class="btn btn-primary" href="{% url 'gastos:nuevo' organizacion.slug %}">Nuevo gasto</a>
+    <a class="btn btn-primary" href="{% url 'gastos:nuevo' organizacion.slug %}">{% include "componentes/icono.html" with nombre="add" %} Nuevo gasto</a>
   </div>
   <form method="get" class="card rounded-4 p-3 mb-3">
     <div class="row">

@@ -2,12 +2,11 @@
 {% load gastos_formatos %}
 {% block titulo %}Liquidaciones · SplitHome{% endblock %}
 {% block contenido_casa %}
-  <h1 class="h2">Liquidaciones</h1>
-  <p class="text-body-secondary">Modo de prueba. Los pagos actualizan los saldos de la demostración y no transfieren fondos reales entre integrantes.</p>
+  <header class="pagina-cabecera"><div><p class="subtitulo">Cuentas de la casa</p><h1>Liquidaciones</h1><p class="text-body-secondary mb-0">Modo de prueba. Los pagos actualizan los saldos de la demostración y no transfieren fondos reales entre integrantes.</p></div></header>
   {% if liquidacion_abierta %}
     {% with abierta=liquidacion_abierta %}
       <section class="card rounded-4 p-3 mb-4">
-        <h2 class="h5">Liquidación abierta · {{ abierta.get_estado_display }}</h2>
+        <h2 class="h5">Liquidación abierta · {% include "gastos/estado_liquidacion.html" with pago=abierta %}</h2>
         <p class="mb-2 text-break">{{ abierta.deudor.usuario.email }} → {{ abierta.acreedor.usuario.email }} · {{ abierta.importe_centavos|mxn }} MXN · {{ abierta.get_metodo_display }}</p>
         {% if abierta.metodo == 'manual' %}
           <p>El ajuste de prueba se aplica cuando lo confirma quien figura como acreedor.</p>
@@ -88,7 +87,7 @@
         {% for registro in historial %}
           <tr><td class="text-nowrap">{{ registro.creada_en|date:"d/m/Y" }}</td>
               <td>{{ registro.deudor.usuario.email }}</td><td>{{ registro.acreedor.usuario.email }}</td>
-              <td>{{ registro.get_metodo_display }}</td><td>{{ registro.get_estado_display }}</td>
+              <td>{{ registro.get_metodo_display }}</td><td>{% include "gastos/estado_liquidacion.html" with pago=registro %}</td>
               <td class="text-end text-nowrap">{{ registro.importe_centavos|mxn }}</td></tr>
         {% empty %}
           <tr><td colspan="6">Aún no hay liquidaciones registradas.</td></tr>

@@ -1,33 +1,117 @@
-{% extends "_base.html" %}
-{% load gastos_formatos %}
+{% extends "gastos/base.html" %}
+{% load gastos_formatos crispy_forms_tags %}
 {% block titulo %}{{ organizacion.nombre }} · SplitHome{% endblock %}
-{% block contenido %}
-  <a class="link-secondary" href="{% url 'organizaciones:lista' %}">Cambiar de casa</a>
-  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 my-3">
+{% block contenido_casa %}
+  <header class="pagina-cabecera">
     <div>
-      <h1 class="h2 text-break">{{ organizacion.nombre }}</h1>
-      <p class="text-body-secondary mb-0">{{ membresia_actual.get_rol_display }}</p>
+      <p class="subtitulo">Resumen financiero</p>
+      <h1>{{ organizacion.nombre }}</h1>
+      <p class="text-body-secondary mb-0">Consulta los gastos y las cuentas de esta casa.</p>
     </div>
-    {% if membresia_actual.rol == "administrador" %}
-      <a class="btn btn-primary" href="{% url 'organizaciones:invitar' organizacion.slug %}">Invitar a la casa</a>
+    <a class="btn btn-primary" href="{% url 'gastos:nuevo' organizacion.slug %}">{% include "componentes/icono.html" with nombre="add" %} Nuevo gasto</a>
+  </header>
+
+  <form method="get" class="periodo-form panel">
+    {% for campo in filtro %}{{ campo|as_crispy_field }}{% endfor %}
+    <button class="btn btn-outline-primary" type="submit">Aplicar filtros</button>
+    {% if resumen %}
+      <button class="btn btn-quiet" type="submit" formaction="{% url 'gastos:exportar' organizacion.slug %}">
+        {% include "componentes/icono.html" with nombre="download" %} Exportar CSV
+      </button>
     {% endif %}
-  </div>
-  {% include "gastos/navegacion.html" %}
-  <div class="row g-3 mb-4">
-    <div class="col-sm"><div class="card rounded-4 p-3 h-100"><span class="text-body-secondary">Total aprobado</span><strong class="fs-4">{{ resumen.total|mxn }} MXN</strong></div></div>
-    <div class="col-sm"><div class="card rounded-4 p-3 h-100"><span class="text-body-secondary">Gastos aprobados</span><strong class="fs-4">{{ resumen.aprobados }}</strong></div></div>
-    <div class="col-sm"><div class="card rounded-4 p-3 h-100"><span class="text-body-secondary">Gastos en revisión</span><strong class="fs-4">{{ resumen.en_revision }}</strong></div></div>
-  </div>
-  <section class="card rounded-4 shadow-sm">
-    <h2 class="h5 p-3 mb-0">Miembros</h2>
-    <ul class="list-group list-group-flush">
-      {% for miembro in miembros %}
-        <li class="list-group-item d-flex flex-wrap justify-content-between gap-2">
-          <span class="text-break">{{ miembro.usuario.email }}</span>
-          <span class="text-body-secondary">{{ miembro.get_rol_display }}</span>
-        </li>
-      {% endfor %}
-    </ul>
-  </section>
-  <a class="btn btn-link link-danger my-3 px-0" href="{% url 'gastos:salir' organizacion.slug %}">Salir de la casa</a>
+  </form>
+
+  {% if resumen %}
+    <div class="indicadores">
+      <article class="indicador indicador-principal">
+        <span class="indicador-icono">{% include "componentes/icono.html" with nombre="wallet" %}</span>
+        <div><p>Gastos aprobados</p><strong>{{ resumen.total|mxn }}</strong><small>MXN · {{ resumen.registrados }} en el periodo</small></div>
+      </article>
+      <article class="indicador">
+        <span class="indicador-icono">{% include "componentes/icono.html" with nombre="transfer" %}</span>
+        <div><p>Mi saldo actual</p><strong>{{ resumen.debo|mxn }}</strong><small>Debo · Me deben {{ resumen.me_deben|mxn }}</small></div>
+      </article>
+      <article class="indicador">
+        <span class="indicador-icono">{% include "componentes/icono.html" with nombre="users" %}</span>
+        <div><p>Integrantes</p><strong>{{ resumen.integrantes }}</strong><small>Membresías activas</small></div>
+      </article>
+      <article class="indicador">
+        <span class="indicador-icono">{% include "componentes/icono.html" with nombre="clock" %}</span>
+        <div><p>Liquidaciones pendientes</p><strong>{{ resumen.pendientes }}</strong><small>En la casa</small></div>
+      </article>
+    </div>
+
+    <div class="resumen-grid">
+      <section class="panel panel-grafica">
+        <header class="panel-titulo"><div><h2>Evolución mensual</h2><p>Gastos aprobados de {{ resumen.anio }}</p></div><span class="etiqueta">MXN</span></header>
+        <div class="grafica-scroll">
+          <div class="grafica" role="list" aria-label="Total de gastos aprobados por mes">
+            {% for fila in resumen.tendencia %}
+              <div class="grafica-col" role="listitem" title="{{ fila.mes }}: {{ fila.total|mxn }} MXN">
+                <span class="visually-hidden">{{ fila.mes }} {{ fila.total|mxn }} MXN</span>
+                <div class="grafica-pista" aria-hidden="true"><span class="grafica-barra" style="--alto: {{ fila.alto }}%"></span></div>
+                <span aria-hidden="true">{{ fila.mes|slice:":3" }}</span>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+        <details class="datos-grafica">
+          <summary>Ver importes por mes</summary>
+          <dl>
+            {% for fila in resumen.tendencia %}<div><dt>{{ fila.mes }}</dt><dd>{{ fila.total|mxn }}</dd></div>{% endfor %}
+          </dl>
+        </details>
+      </section>
+      <section class="panel panel-grafica">
+        <header class="panel-titulo"><div><h2>Gastos por categoría</h2><p>Distribución del periodo</p></div></header>
+        <ul class="categorias-barras">
+          {% for fila in resumen.por_categoria %}
+            <li>
+              <div><span>{{ fila.categoria__nombre }}</span><strong>{{ fila.total|mxn }}</strong></div>
+              <div class="categoria-pista" aria-hidden="true"><span style="--ancho: {{ fila.proporcion }}%"></span></div>
+            </li>
+          {% empty %}
+            <li class="estado-vacio">No hay gastos aprobados en el periodo.</li>
+          {% endfor %}
+        </ul>
+      </section>
+    </div>
+    <div class="resumen-grid">
+      <section class="panel">
+        <header class="panel-titulo"><div><h2>Gastos recientes</h2><p>Actividad del periodo</p></div><a href="{% url 'gastos:lista' organizacion.slug %}">Ver gastos</a></header>
+        <ul class="actividad-lista">
+          {% for gasto in resumen.recientes %}
+            <li>
+              <span class="actividad-icono">{% include "componentes/icono.html" with nombre="receipt" %}</span>
+              <div><a href="{% url 'gastos:detalle' organizacion.slug gasto.pk %}">{{ gasto.descripcion }}</a><small>{{ gasto.categoria.nombre }} · {{ gasto.fecha|date:"d M" }} · {% include "gastos/estado.html" %}</small></div>
+              <strong>{{ gasto.importe_centavos|mxn }}</strong>
+            </li>
+          {% empty %}<li class="estado-vacio">No hay movimientos en el periodo.</li>{% endfor %}
+        </ul>
+      </section>
+      <section class="panel">
+        <header class="panel-titulo"><div><h2>Propuestas de liquidación</h2><p>Saldos actuales</p></div><a href="{% url 'gastos:liquidaciones' organizacion.slug %}">Ver pagos</a></header>
+        <ul class="actividad-lista">
+          {% for pago in resumen.propuestas %}
+            <li><span class="actividad-icono">{% include "componentes/icono.html" with nombre="transfer" %}</span>
+              <div class="text-break">{{ pago.deudor.usuario.email }}<small>A {{ pago.acreedor.usuario.email }}</small></div><strong>{{ pago.importe_centavos|mxn }}</strong></li>
+          {% empty %}<li class="estado-vacio"><span class="actividad-icono">{% include "componentes/icono.html" with nombre="check" %}</span> Todos los saldos están en cero.</li>{% endfor %}
+        </ul>
+      </section>
+    </div>
+    <section class="panel">
+      <header class="panel-titulo"><div><h2>Gastos por integrante</h2><p>Importes aprobados del periodo</p></div></header>
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead><tr><th scope="col">Integrante</th><th scope="col" class="text-end">Pagó</th><th scope="col" class="text-end">Le corresponde</th></tr></thead>
+          <tbody>
+            {% for miembro in resumen.por_integrante %}
+              <tr><td><div class="identidad">{% include "componentes/avatar.html" with etiqueta=miembro.usuario.email %}<span>{{ miembro.usuario.email }}{% if not miembro.activa %}<small>Membresía inactiva</small>{% endif %}</span></div></td>
+                <td class="text-end">{{ miembro.pagado|mxn }}</td><td class="text-end">{{ miembro.asignado|mxn }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
 {% endblock %}

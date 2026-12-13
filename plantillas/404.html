@@ -1,9 +1,10 @@
 {% extends "_base.html" %}
-
-{% block titulo %}Página no encontrada{% endblock titulo %}
-
+{% block titulo %}Página no encontrada · SplitHome{% endblock %}
 {% block contenido %}
-  <h1 class="h3">No encontramos esa página</h1>
-  <p>Revisa la dirección o vuelve al inicio.</p>
-  <a href="{% url 'inicio' %}" class="btn btn-outline-primary">Volver al inicio</a>
-{% endblock contenido %}
+  <section class="panel error-panel">
+    <span class="indicador-icono">{% include "componentes/icono.html" with nombre="home" %}</span>
+    <h1 class="h3">No encontramos esa página</h1>
+    <p>Revisa la dirección o vuelve al inicio.</p>
+    <a href="{% url 'inicio' %}" class="btn btn-outline-primary">Volver al inicio</a>
+  </section>
+{% endblock %}

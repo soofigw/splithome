@@ -1,17 +1,7 @@
-<!DOCTYPE html>
-<html lang="es">
-<body style="font-family: Arial, sans-serif; color: #1f2937; line-height: 1.5;">
-  <h1 style="color: #065f46; font-size: 22px;">Confirma tu correo</h1>
-  <p>Hola:</p>
-  <p>Recibimos una solicitud para crear una cuenta en SplitHome con este correo
-     (<strong>{{ user.email }}</strong>). Para confirmar que es tuyo, presiona el botón:</p>
-  <p>
-    <a href="{{ activate_url }}"
-       style="background: #047857; color: #ffffff; padding: 10px 18px; border-radius: 6px; text-decoration: none;">
-      Confirmar mi correo
-    </a>
-  </p>
-  <p style="color: #64748b; font-size: 13px;">Si no fuiste tú, ignora este mensaje: nadie podrá usar la cuenta sin confirmarla.</p>
-  <p>Saludos,<br>El equipo de SplitHome</p>
-</body>
-</html>
+{% extends "correos/base.html" %}
+{% block titulo_correo %}Confirma tu correo{% endblock %}
+{% block contenido_correo %}
+  <p>Recibimos una solicitud para crear una cuenta en SplitHome con <strong>{{ user.email }}</strong>.</p>
+  {% include "correos/boton.html" with destino=activate_url etiqueta="Confirmar mi correo" %}
+  <p>Si no solicitaste la cuenta, puedes ignorar este mensaje.</p>
+{% endblock %}

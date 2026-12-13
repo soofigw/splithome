@@ -1,9 +1,19 @@
-<nav class="nav nav-pills flex-wrap gap-1 mb-4" aria-label="Navegación de la casa">
-  <a class="nav-link" href="{% url 'organizaciones:detalle' organizacion.slug %}">Inicio de la casa</a>
-  <a class="nav-link" href="{% url 'gastos:lista' organizacion.slug %}">Gastos</a>
-  <a class="nav-link" href="{% url 'gastos:saldos' organizacion.slug %}">Saldos</a>
-  <a class="nav-link" href="{% url 'gastos:liquidaciones' organizacion.slug %}">Liquidaciones</a>
-  {% if membresia_actual.rol == 'administrador' %}
-    <a class="nav-link" href="{% url 'gastos:categorias' organizacion.slug %}">Categorías</a>
-  {% endif %}
-</nav>
+<aside class="casa-sidebar">
+  <a class="casa-chip" href="{% url 'organizaciones:lista' %}">
+    {% include "componentes/avatar.html" with etiqueta=organizacion.nombre %}
+    <span><strong>{{ organizacion.nombre }}</strong><small>Cambiar de casa</small></span>
+  </a>
+  {% with vista=request.resolver_match.url_name espacio=request.resolver_match.namespace %}
+    <nav class="casa-nav" aria-label="Menú de la casa">
+      <a href="{% url 'organizaciones:detalle' organizacion.slug %}" {% if espacio == 'organizaciones' and vista == 'detalle' %}aria-current="page"{% endif %}>{% include "componentes/icono.html" with nombre="dashboard" %} Resumen</a>
+      <a href="{% url 'gastos:lista' organizacion.slug %}" {% if espacio == 'gastos' and vista == 'lista' or espacio == 'gastos' and vista == 'detalle' or vista == 'editar' or vista == 'nuevo' %}aria-current="page"{% endif %}>{% include "componentes/icono.html" with nombre="receipt" %} Gastos</a>
+      <a href="{% url 'gastos:saldos' organizacion.slug %}" {% if vista == 'saldos' %}aria-current="page"{% endif %}>{% include "componentes/icono.html" with nombre="wallet" %} Saldos</a>
+      <a href="{% url 'gastos:liquidaciones' organizacion.slug %}" {% if vista == 'liquidaciones' or vista == 'retorno_pago' %}aria-current="page"{% endif %}>{% include "componentes/icono.html" with nombre="transfer" %} Liquidaciones</a>
+      <a href="{% url 'organizaciones:integrantes' organizacion.slug %}" {% if vista == 'integrantes' or vista == 'invitar' %}aria-current="page"{% endif %}>{% include "componentes/icono.html" with nombre="users" %} Integrantes</a>
+      {% if membresia_actual.rol == 'administrador' %}
+        <a href="{% url 'gastos:categorias' organizacion.slug %}" {% if vista == 'categorias' or vista == 'categoria_nueva' or vista == 'categoria_editar' %}aria-current="page"{% endif %}>{% include "componentes/icono.html" with nombre="tag" %} Categorías</a>
+      {% endif %}
+    </nav>
+  {% endwith %}
+  <div class="casa-rol">{{ membresia_actual.get_rol_display }}</div>
+</aside>

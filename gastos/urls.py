@@ -6,6 +6,7 @@ app_name = "gastos"
 
 urlpatterns = [
     path("gastos/", views.VistaGastos.as_view(), name="lista"),
+    path("gastos/exportar/", views.VistaExportarGastos.as_view(), name="exportar"),
     path("gastos/nuevo/", views.VistaFormularioGasto.as_view(), name="nuevo"),
     path("gastos/<uuid:pk>/", views.VistaDetalleGasto.as_view(), name="detalle"),
     path("gastos/<uuid:pk>/editar/", views.VistaFormularioGasto.as_view(), name="editar"),

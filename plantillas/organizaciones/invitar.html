@@ -1,7 +1,7 @@
-{% extends "_base.html" %}
+{% extends "gastos/base.html" %}
 {% load crispy_forms_tags %}
 {% block titulo %}Invitar a la casa · SplitHome{% endblock %}
-{% block contenido %}
+{% block contenido_casa %}
   <div class="card rounded-4 p-4 formulario">
     <h1 class="h3 text-break">Invitar a {{ organizacion.nombre }}</h1>
     <p>El enlace solo se puede usar una vez y vence en tres días. Si reenvías una invitación, el enlace anterior deja de funcionar.</p>

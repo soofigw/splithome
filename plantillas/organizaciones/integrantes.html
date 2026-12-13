@@ -1,0 +1,18 @@
+{% extends "gastos/base.html" %}
+{% block titulo %}Integrantes · SplitHome{% endblock %}
+{% block contenido_casa %}
+  <header class="pagina-cabecera">
+    <div><p class="subtitulo">{{ organizacion.nombre }}</p><h1>Integrantes</h1><p class="text-body-secondary mb-0">Personas con acceso a la casa.</p></div>
+    {% if membresia_actual.rol == "administrador" %}
+      <a class="btn btn-primary" href="{% url 'organizaciones:invitar' organizacion.slug %}">{% include "componentes/icono.html" with nombre="mail" %} Invitar a la casa</a>
+    {% endif %}
+  </header>
+  <section class="panel">
+    <ul class="actividad-lista">
+      {% for miembro in miembros %}
+        <li>{% include "componentes/avatar.html" with etiqueta=miembro.usuario.email %}<div class="text-break">{{ miembro.usuario.email }}</div><span class="etiqueta">{{ miembro.get_rol_display }}</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  <a class="btn btn-link link-danger px-0 mt-3" href="{% url 'gastos:salir' organizacion.slug %}">Salir de la casa</a>
+{% endblock %}

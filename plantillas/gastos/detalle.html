@@ -55,9 +55,9 @@
   {% endif %}
   <section class="card rounded-4 p-3 my-3">
     <h2 class="h5">Historial</h2>
-    <ul class="list-group list-group-flush">
+    <ul class="historial">
       {% for cambio in historial %}
-        <li class="list-group-item">
+        <li>
           <strong>{% if cambio.anterior %}{{ cambio.get_anterior_display }} → {% endif %}{{ cambio.get_nuevo_display }}</strong>
           <div class="small text-body-secondary text-break">{{ cambio.actor.usuario.email }} · {{ cambio.fecha|date:"d/m/Y H:i" }}</div>
           {% if cambio.comentario %}<p class="mb-0 text-break">{{ cambio.comentario }}</p>{% endif %}

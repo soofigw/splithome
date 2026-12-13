@@ -1,9 +1,9 @@
 {% extends "gastos/base.html" %}
 {% block titulo %}Categorías · SplitHome{% endblock %}
 {% block contenido_casa %}
-  <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-3">
+  <div class="pagina-cabecera">
     <h1 class="h2 mb-0">Categorías</h1>
-    <a class="btn btn-primary" href="{% url 'gastos:categoria_nueva' organizacion.slug %}">Nueva categoría</a>
+    <a class="btn btn-primary" href="{% url 'gastos:categoria_nueva' organizacion.slug %}">{% include "componentes/icono.html" with nombre="add" %} Nueva categoría</a>
   </div>
   <ul class="list-group">
     {% for categoria in categorias %}

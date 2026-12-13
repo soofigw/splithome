@@ -1,27 +1,27 @@
 {% extends "_base.html" %}
 {% block titulo %}Mis casas · SplitHome{% endblock %}
 {% block contenido %}
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-    <h1 class="h2 mb-0">Mis casas</h1>
-    <a class="btn btn-primary" href="{% url 'organizaciones:registrar' %}">Registrar casa</a>
-  </div>
+  <header class="pagina-cabecera">
+    <div><p class="subtitulo">Tu espacio</p><h1>Mis casas</h1><p class="text-body-secondary mb-0">Elige la casa que quieres consultar.</p></div>
+    <a class="btn btn-primary" href="{% url 'organizaciones:registrar' %}">{% include "componentes/icono.html" with nombre="add" %} Registrar casa</a>
+  </header>
   <div class="row g-3">
     {% for membresia in membresias %}
-      <div class="col-12 col-md-6 col-xl-4">
-        <article class="card h-100 rounded-4 shadow-sm">
-          <div class="card-body p-4">
-            <h2 class="h5 text-break">{{ membresia.organizacion.nombre }}</h2>
-            <p class="text-body-secondary">{{ membresia.get_rol_display }}</p>
-            {% if membresia.organizacion.estado == "aprobada" %}
-              <a class="btn btn-outline-primary" href="{% url 'organizaciones:detalle' membresia.organizacion.slug %}">Abrir casa</a>
-            {% else %}
-              <p class="mb-0 small">{{ membresia.organizacion.get_estado_display }}</p>
-            {% endif %}
+      <div class="col-12 col-sm-6 col-xl-4">
+        <article class="panel h-100 selector-casa">
+          <div class="d-flex align-items-center justify-content-between gap-3 mb-3">
+            {% include "componentes/avatar.html" with etiqueta=membresia.organizacion.nombre %}
+            <span class="badge estado {% if membresia.organizacion.estado == 'aprobada' %}estado-aprobado{% else %}estado-revision{% endif %}">{{ membresia.organizacion.get_estado_display }}</span>
           </div>
+          <h2 class="h5 text-break">{{ membresia.organizacion.nombre }}</h2>
+          <p class="text-body-secondary">{{ membresia.get_rol_display }}</p>
+          {% if membresia.organizacion.estado == "aprobada" %}
+            <a class="btn btn-outline-primary" href="{% url 'organizaciones:detalle' membresia.organizacion.slug %}">Abrir casa {% include "componentes/icono.html" with nombre="arrow" %}</a>
+          {% endif %}
         </article>
       </div>
     {% empty %}
-      <p>Aún no tienes casas. Registra una o acepta una invitación desde tu correo.</p>
+      <div class="col"><section class="panel estado-vacio">Aún no tienes casas. Registra una o acepta una invitación desde tu correo.</section></div>
     {% endfor %}
   </div>
 {% endblock %}

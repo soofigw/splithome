@@ -1,9 +1,8 @@
-{% load gastos_formatos %}<!doctype html>
-<html lang="es">
-<body>
-  <h1>Liquidación de prueba confirmada</h1>
-  <p>Se registraron {{ liquidacion.importe_centavos|mxn }} MXN en {{ liquidacion.organizacion.nombre }} mediante {{ liquidacion.get_metodo_display }}.</p>
+{% extends "correos/base.html" %}
+{% load gastos_formatos %}
+{% block titulo_correo %}Liquidación de prueba confirmada{% endblock %}
+{% block contenido_correo %}
+  <p>Se registraron <strong>{{ liquidacion.importe_centavos|mxn }} MXN</strong> en {{ liquidacion.organizacion.nombre }} mediante {{ liquidacion.get_metodo_display }}.</p>
   <p>Los saldos de la demostración se actualizaron. SplitHome no transfiere fondos reales.</p>
-  <p><a href="{{ enlace }}">Ver liquidaciones</a></p>
-</body>
-</html>
+  {% include "correos/boton.html" with destino=enlace etiqueta="Ver liquidaciones" %}
+{% endblock %}

@@ -1,5 +1,7 @@
 from django.contrib import admin
 
+from paginas.indicadores import invalidar_total_casas
+
 from .models import Invitacion, Membresia, Organizacion
 
 
@@ -31,6 +33,8 @@ class OrganizacionAdmin(AdministracionSoloLectura):
         cantidad = queryset.filter(estado=Organizacion.Estado.PENDIENTE).update(
             estado=Organizacion.Estado.APROBADA
         )
+        if cantidad:
+            invalidar_total_casas(queryset.db)
         self.message_user(request, f"Organizaciones aprobadas: {cantidad}.")
 
 

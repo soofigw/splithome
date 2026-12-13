@@ -27,7 +27,7 @@
       {{ form.participantes.errors }}
       <p class="small text-body-secondary" id="ayuda-reparto">Selecciona a las personas. Para porcentajes o montos exactos, indica el valor de cada persona.</p>
       {% for opcion, valor in form.filas_participantes %}
-        <div class="row align-items-center border-bottom py-2" data-participante>
+        <div class="row align-items-center participante-fila" data-participante>
           <div class="col-sm-6 text-break">{{ opcion }}</div>
           <div class="col-sm-6" data-valor>{{ valor|as_crispy_field }}</div>
         </div>

@@ -8,7 +8,7 @@ from organizaciones.models import Membresia
 from .models import Gasto, Liquidacion, Reparto
 
 
-def _total_por_membresia(queryset, campo):
+def total_por_membresia(queryset, campo):
     total = queryset.filter(**{campo: OuterRef("pk")}).order_by().values(campo)
     total = total.annotate(total=Sum("importe_centavos")).values("total")
     return Coalesce(Subquery(total), 0, output_field=BigIntegerField())
@@ -21,10 +21,10 @@ def membresias_con_saldo(organizacion):
         organizacion=organizacion, estado=Liquidacion.Estado.CONFIRMADA
     )
     saldo = (
-        _total_por_membresia(aprobados, "pagador")
-        - _total_por_membresia(repartos, "participante")
-        + _total_por_membresia(confirmadas, "deudor")
-        - _total_por_membresia(confirmadas, "acreedor")
+        total_por_membresia(aprobados, "pagador")
+        - total_por_membresia(repartos, "participante")
+        + total_por_membresia(confirmadas, "deudor")
+        - total_por_membresia(confirmadas, "acreedor")
     )
     return organizacion.membresias.select_related("usuario").annotate(saldo=saldo).order_by("pk")
 

@@ -1,15 +1,31 @@
 {% extends "_base.html" %}
-{% block titulo %}SplitHome{% endblock %}
+{% block titulo %}SplitHome · Gastos compartidos{% endblock %}
 {% block contenido %}
-  <section class="portada rounded-4 p-4 p-md-5">
-    <h1 class="display-5 fw-semibold">Tu casa, cuentas claras</h1>
-    {% if user.is_authenticated %}
-      <p class="lead">Hola, {{ user.email }}. Elige una casa para continuar.</p>
-      <a class="btn btn-primary" href="{% url 'organizaciones:lista' %}">Ver mis casas</a>
-    {% else %}
-      <p class="lead">Organiza los gastos de las personas con quienes compartes casa.</p>
-      <a class="btn btn-primary" href="{% url 'account_signup' %}">Crear cuenta</a>
-      <a class="btn btn-outline-primary" href="{% url 'account_login' %}">Iniciar sesión</a>
-    {% endif %}
+  <section class="portada">
+    <div class="portada-contenido">
+      <p class="subtitulo">Gastos compartidos</p>
+      <h1>Tu casa,<br>cuentas claras.</h1>
+      <p class="portada-intro">Registra lo que pagas, reparte cada gasto y consulta quién debe cuánto en tu casa.</p>
+      <div class="d-flex flex-wrap gap-2">
+        {% if user.is_authenticated %}
+          <a class="btn btn-primary" href="{% url 'organizaciones:lista' %}">Ver mis casas {% include "componentes/icono.html" with nombre="arrow" %}</a>
+          <span class="visually-hidden">Sesión de {{ user.email }}</span>
+        {% else %}
+          <a class="btn btn-primary" href="{% url 'account_signup' %}">Crear cuenta {% include "componentes/icono.html" with nombre="arrow" %}</a>
+          <a class="btn btn-outline-primary" href="{% url 'account_login' %}">Iniciar sesión</a>
+        {% endif %}
+      </div>
+      <p class="portada-casas" data-casas-aprobadas="{{ casas_aprobadas }}">{% include "componentes/icono.html" with nombre="home" %} {{ casas_aprobadas }} casa{{ casas_aprobadas|pluralize }} aprobada{{ casas_aprobadas|pluralize }} en SplitHome</p>
+    </div>
+    <div class="portada-guia">
+      <section class="portada-pasos" aria-labelledby="como-funciona">
+        <h2 id="como-funciona">Cómo funciona</h2>
+        <ol>
+          <li><span>{% include "componentes/icono.html" with nombre="users" %}</span><div><strong>Crea tu casa</strong><p>Invita a las personas con quienes compartes gastos.</p></div></li>
+          <li><span>{% include "componentes/icono.html" with nombre="receipt" %}</span><div><strong>Reparte los gastos</strong><p>Divide por partes iguales, porcentajes o montos exactos.</p></div></li>
+          <li><span>{% include "componentes/icono.html" with nombre="transfer" %}</span><div><strong>Consulta el saldo</strong><p>Ve cuánto te corresponde y revisa las liquidaciones de prueba.</p></div></li>
+        </ol>
+      </section>
+    </div>
   </section>
 {% endblock %}

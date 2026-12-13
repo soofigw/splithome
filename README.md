@@ -142,6 +142,22 @@ miniaturas se guardan en `archivos_privados/`. En producción, Compose monta ese
 solo en el contenedor web. Las descargas pasan por las vistas de la casa y verifican la
 membresía. Incluye el volumen privado junto con PostgreSQL en los respaldos de SplitHome.
 
+## Dashboard, CSV y caché
+
+Abre **Resumen** dentro de una casa aprobada para consultar gastos por mes y año.
+El resumen abre en el año actual e incluye solo gastos aprobados en sus indicadores
+de gasto. Los saldos y las propuestas se calculan con la actividad vigente completa.
+La gráfica mensual siempre muestra los doce meses del año elegido. El desglose por
+integrante distingue lo que pagó de lo que se le asignó en el reparto.
+
+**Exportar CSV** descarga los gastos de la casa y el periodo seleccionado, con sus
+estados y modalidades. El archivo usa UTF-8 con BOM y neutraliza fórmulas en campos
+de texto. El acceso requiere una membresía activa, como el listado de gastos.
+
+La portada cachea en Redis únicamente el total público de casas aprobadas.
+El conteo se invalida después de confirmar los cambios y vence a los cinco minutos.
+Los reportes y los saldos de las casas se consultan directamente en PostgreSQL.
+
 ## Stripe de prueba y publicación
 
 Consulta la [guía de Stripe](deploy/STRIPE.md) para configurar el sandbox y Stripe CLI.
