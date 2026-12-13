@@ -5,3 +5,5 @@
 media
 staticfiles
 archivos_privados/
+.env.demo
+.env.save

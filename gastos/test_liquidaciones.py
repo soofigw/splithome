@@ -8,6 +8,8 @@ from datetime import date, timedelta
 from threading import Barrier
 from unittest.mock import Mock, patch
 
+import stripe
+
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.management import call_command
@@ -370,14 +372,17 @@ class PruebasWebhook(BaseGastos):
 
 @override_settings(**CONFIG_STRIPE)
 class PruebasClienteStripe(SimpleTestCase):
-    def test_parametros_mxn_modo_prueba_oxxo_e_idempotencia_estables(self):
+    def liquidacion(self, version=2):
         from types import SimpleNamespace
         from uuid import uuid4
-        liquidacion = SimpleNamespace(
+        return SimpleNamespace(
             pk=uuid4(), organizacion_id=uuid4(), organizacion=SimpleNamespace(slug="casa"),
             metodo="oxxo", deudor_id=uuid4(), acreedor_id=uuid4(),
-            creada_en=timezone.now(), importe_centavos=1999,
+            creada_en=timezone.now(), importe_centavos=1999, version_checkout=version,
         )
+
+    def test_parametros_mxn_modo_prueba_oxxo_e_idempotencia_estables(self):
+        liquidacion = self.liquidacion()
         sdk = Mock()
         sdk.v1.checkout.sessions.create.return_value.to_dict.return_value = {"id": "cs_test_fixture"}
         with patch("gastos.stripe_checkout.stripe.StripeClient", return_value=sdk) as cliente:
@@ -388,10 +393,67 @@ class PruebasClienteStripe(SimpleTestCase):
         parametros = llamadas[0].args[0]
         self.assertEqual(parametros["line_items"][0]["price_data"]["unit_amount"], 1999)
         self.assertEqual(parametros["line_items"][0]["price_data"]["currency"], "mxn")
-        self.assertEqual(parametros["payment_method_types"], ["oxxo"])
+        self.assertEqual(parametros["allowed_payment_method_types"], ["oxxo"])
+        self.assertNotIn("payment_method_types", parametros)
         self.assertEqual(parametros["mode"], "payment")
         self.assertTrue(cliente.call_args.args[0].startswith("sk_test_"))
         self.assertIn(str(liquidacion.pk), llamadas[0].kwargs["options"]["idempotency_key"])
+
+
+    def test_reserva_anterior_cambia_clave_solo_si_stripe_rechazo_el_parametro_retirado(self):
+        liquidacion = self.liquidacion(version=1)
+        retirada = stripe.InvalidRequestError(
+            "The `payment_method_types` parameter is no longer supported when creating a Checkout Session.",
+            "payment_method_types", http_status=400,
+        )
+        sdk = Mock()
+        crear = sdk.v1.checkout.sessions.create
+        nueva = Mock()
+        nueva.to_dict.return_value = {"id": "cs_test_recuperada"}
+        crear.side_effect = [retirada, nueva, retirada, nueva]
+        with patch("gastos.stripe_checkout.stripe.StripeClient", return_value=sdk), self.assertLogs(
+            "gastos.stripe_checkout", level="WARNING"
+        ):
+            self.assertEqual(crear_sesion(liquidacion), crear_sesion(liquidacion))
+        original, migrada, repeticion_original, repeticion_migrada = crear.call_args_list
+        self.assertEqual(original, repeticion_original)
+        self.assertEqual(migrada, repeticion_migrada)
+        clave = f"splithome-checkout-{liquidacion.pk}"
+        self.assertEqual(original.kwargs["options"]["idempotency_key"], clave)
+        self.assertEqual(migrada.kwargs["options"]["idempotency_key"], f"{clave}-v2")
+        self.assertEqual(original.args[0]["payment_method_types"], ["oxxo"])
+        self.assertEqual(migrada.args[0]["allowed_payment_method_types"], ["oxxo"])
+        self.assertEqual(original.args[0]["expires_at"], migrada.args[0]["expires_at"])
+
+    def test_reserva_anterior_con_sesion_exitosa_no_crea_segundo_checkout(self):
+        sdk = Mock()
+        crear = sdk.v1.checkout.sessions.create
+        crear.return_value.to_dict.return_value = {"id": "cs_test_existente"}
+        with patch("gastos.stripe_checkout.stripe.StripeClient", return_value=sdk):
+            self.assertEqual(crear_sesion(self.liquidacion(version=1)), {"id": "cs_test_existente"})
+        crear.assert_called_once()
+
+    def test_error_incierto_no_cambia_clave_y_log_excluye_datos_sensibles(self):
+        error = stripe.InvalidRequestError(
+            "sk_test_secreto persona@example.com", "payment_method_types",
+            http_status=400, headers={"request-id": "req_Prueba01", "authorization": "sk_test_secreto"},
+            json_body={"privado": "persona@example.com"},
+        )
+        sdk = Mock()
+        crear = sdk.v1.checkout.sessions.create
+        crear.side_effect = error
+        with patch("gastos.stripe_checkout.stripe.StripeClient", return_value=sdk), self.assertLogs(
+            "gastos.stripe_checkout", level="WARNING"
+        ) as registro:
+            with self.assertRaises(StripeNoDisponible):
+                crear_sesion(self.liquidacion(version=1))
+        crear.assert_called_once()
+        salida = "\n".join(registro.output)
+        self.assertIn("http=400", salida)
+        self.assertIn("parametro=payment_method_types", salida)
+        self.assertIn("request_id=req_Prueba01", salida)
+        self.assertNotIn("sk_test_secreto", salida)
+        self.assertNotIn("persona@example.com", salida)
 
 
 @override_settings(**CONFIG_STRIPE)

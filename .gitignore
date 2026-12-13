@@ -6,3 +6,5 @@ staticfiles/
 media/
 .DS_Store
 archivos_privados/
+.env.demo
+.env.save

@@ -145,6 +145,7 @@ class Liquidacion(models.Model):
     importe_centavos = models.PositiveBigIntegerField()
     estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.RESERVADA)
     metodo = models.CharField(max_length=8, choices=Metodo.choices, default=Metodo.TARJETA)
+    version_checkout = models.PositiveSmallIntegerField(default=2, editable=False)
     sesion_stripe = models.CharField(max_length=255, unique=True, null=True, blank=True)
     pago_stripe = models.CharField(max_length=255, unique=True, null=True, blank=True)
     creada_en = models.DateTimeField(auto_now_add=True)
