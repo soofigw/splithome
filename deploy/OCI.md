@@ -170,3 +170,51 @@ sudo chmod 0644 /etc/cron.d/splithome-respaldo
 El script y la tarea se limitan a SplitHome. Una prueba de restauración se hace sobre
 una base separada. Comprueba el uso de disco y la copia fuera de la instancia antes
 de usar el respaldo como única vía de recuperación.
+
+## Actualizar una instalación existente y cargar Roomies
+
+Con HTTPS y el Compose actual funcionando, la actualización cambia solo la imagen de
+`web`. Mantén el mismo proyecto `splithome`, el `.env` y los volúmenes existentes.
+Haz primero un respaldo con el script de esta guía. Transfiere únicamente la imagen.
+
+Desde el Mac, sobre la revisión que vas a publicar:
+
+```bash
+docker buildx build --platform linux/amd64 --load -f Dockerfile.prod -t splithome-web:oci .
+docker image inspect splithome-web:oci --format '{{.Os}}/{{.Architecture}}'
+docker image save --platform linux/amd64 splithome-web:oci | gzip > /tmp/splithome-web-amd64.tar.gz
+scp /tmp/splithome-web-amd64.tar.gz rocky@129.80.136.208:/srv/splithome/
+ssh rocky@129.80.136.208
+```
+
+En OCI, desde `/srv/splithome`:
+
+```bash
+cd /srv/splithome
+sudo /bin/bash deploy/respaldo.sh
+sudo docker load -i splithome-web-amd64.tar.gz
+sudo docker compose -p splithome -f compose.prod.yaml up -d --no-deps --no-build --force-recreate web
+sudo docker compose -p splithome -f compose.prod.yaml exec web python manage.py check --deploy --fail-level WARNING
+curl -fsS -o /dev/null https://splithome.22130870.fs2.jcarlos19.com/
+```
+
+`seed_roommates_demo` no requiere migraciones. Para cargarlo por primera vez después
+de la actualización, usa una contraseña propia de al menos 12 caracteres. La
+contraseña se solicita sin eco y se pasa por stdin al contenedor:
+
+```bash
+read -rsp 'Contraseña para las cuentas ficticias: ' SPLITHOME_DEMO_PASSWORD
+printf '\n'
+printf '%s\n' "$SPLITHOME_DEMO_PASSWORD" |
+  sudo docker compose -p splithome -f compose.prod.yaml exec -T web sh -c '
+    IFS= read -r SPLITHOME_DEMO_PASSWORD
+    export SPLITHOME_DEMO_PASSWORD
+    exec python manage.py seed_roommates_demo
+  '
+unset SPLITHOME_DEMO_PASSWORD
+```
+
+El comando requiere la cuenta verificada `demo-admin@splithome.test` de
+`seed_demo`. Agrega su membresía de lectura y uso normal en Casa Magnolia con el rol
+**Miembro**. Las cuentas, gastos y liquidaciones de Demo Tarjeta y Demo OXXO se
+conservan. Una segunda ejecución conserva las ediciones hechas a los escenarios Roomies.
