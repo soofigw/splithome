@@ -12,9 +12,13 @@ VERSION_CASAS = "inicio:casas:version"
 VIGENCIA = 300
 
 
-def total_casas_publico():
-    # La versión evita que una consulta en curso repueble la generación invalidada.
-    version = cache.get_or_set(VERSION_CASAS, lambda: uuid4().hex, timeout=86400)
+def version_publica():
+    # Una respuesta anterior solo puede escribirse bajo su generación original.
+    return cache.get_or_set(VERSION_CASAS, lambda: uuid4().hex, timeout=86400)
+
+
+def total_casas_publico(version=None):
+    version = version or version_publica()
     return cache.get_or_set(
         f"inicio:casas:{version}",
         lambda: Organizacion.objects.filter(estado=Organizacion.Estado.APROBADA).count(),

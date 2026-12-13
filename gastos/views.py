@@ -21,6 +21,7 @@ from organizaciones.models import Membresia
 
 from .archivos import TIPOS_ARCHIVO
 from .dashboard import FiltroPeriodo, gastos_del_periodo
+from .envios import id_del_envio
 from .forms import FormularioCategoria, FormularioFiltros, FormularioGasto
 from .liquidaciones import abrir_checkout, opciones_de_pago, procesar_evento, reservar_pago, resolver_ajuste
 from .models import Categoria, Gasto, Liquidacion
@@ -131,6 +132,19 @@ class VistaFormularioGasto(VistaDeCasa, FormView):
     template_name = "gastos/formulario.html"
     form_class = FormularioGasto
 
+    def post(self, request, *args, **kwargs):
+        if "pk" not in kwargs:
+            try:
+                envio_id = id_del_envio(request.POST.get("envio", ""), self.membresia)
+            except ValidationError:
+                pass  # El formulario muestra el error en su campo oculto.
+            else:
+                if Gasto.objects.filter(
+                    pk=envio_id, organizacion=self.organizacion, autor=self.membresia,
+                ).exists():
+                    return redirect("gastos:detalle", slug=self.organizacion.slug, pk=envio_id)
+        return super().post(request, *args, **kwargs)
+
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
         self.gasto = None
@@ -148,7 +162,8 @@ class VistaFormularioGasto(VistaDeCasa, FormView):
     def form_valid(self, form):
         try:
             gasto = guardar_gasto(
-                self.membresia, gasto_id=self.gasto.pk if self.gasto else None, **form.valores_gasto
+                self.membresia, gasto_id=self.gasto.pk if self.gasto else None,
+                envio_id=form.cleaned_data.get("envio"), **form.valores_gasto
             )
         except ValidationError as error:
             form.add_error(None, error)

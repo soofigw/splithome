@@ -22,3 +22,23 @@ function mostrarValores() {
 
 formulario.addEventListener("change", mostrarValores);
 mostrarValores();
+
+const guardar = formulario.querySelector("[data-guardar-gasto]");
+const textoGuardar = guardar.textContent;
+let enviando = false;
+
+formulario.addEventListener("submit", evento => {
+  if (enviando) {
+    evento.preventDefault();
+    return;
+  }
+  enviando = true;
+  guardar.disabled = true;
+  guardar.textContent = "Guardando…";
+});
+
+window.addEventListener("pageshow", () => {
+  enviando = false;
+  guardar.disabled = false;
+  guardar.textContent = textoGuardar;
+});

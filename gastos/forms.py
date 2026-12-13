@@ -6,6 +6,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .archivos import preparar_ticket
+from .envios import id_del_envio, nuevo_envio
 from .models import Categoria, Gasto
 from .repartos import calcular_reparto, unidades_enteras
 
@@ -40,6 +41,7 @@ class FormularioGasto(forms.Form):
     def __init__(self, *args, membresia, gasto=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.gasto = gasto
+        self.membresia = membresia
         casa = membresia.organizacion
         repartos = {r.participante_id: r for r in gasto.repartos.all()} if gasto else {}
         categorias = Q(activa=True)
@@ -55,6 +57,9 @@ class FormularioGasto(forms.Form):
                 modalidad=gasto.modalidad, participantes=list(repartos),
             )
         else:
+            self.fields["envio"] = forms.CharField(widget=forms.HiddenInput, max_length=300)
+            if not self.is_bound:
+                self.initial["envio"] = nuevo_envio(membresia)
             self.initial.update(
                 fecha=timezone.localdate(), pagador=membresia.pk,
                 modalidad=Gasto.Modalidad.IGUALES, participantes=[membresia.pk],
@@ -85,6 +90,9 @@ class FormularioGasto(forms.Form):
 
     def filas_participantes(self):
         return zip(self["participantes"], self.filas, strict=True)
+
+    def clean_envio(self):
+        return id_del_envio(self.cleaned_data["envio"], self.membresia)
 
     def clean_ticket(self):
         ticket = self.cleaned_data["ticket"]

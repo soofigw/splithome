@@ -14,7 +14,10 @@ estáticos y Django autoriza cada descarga privada.
 Ejecuta desde el repositorio, sobre la revisión que vayas a desplegar:
 
 ```bash
-docker buildx build --platform linux/amd64 --load -f Dockerfile.prod -t splithome-web:oci .
+test -z "$(git status --porcelain)" || { echo "El checkout tiene cambios"; exit 1; }
+revision="$(git rev-parse HEAD)"
+docker buildx build --platform linux/amd64 --load -f Dockerfile.prod \
+  --build-arg "VCS_REF=$revision" -t splithome-web:oci .
 docker image inspect splithome-web:oci --format '{{.Os}}/{{.Architecture}}'
 docker image save --platform linux/amd64 splithome-web:oci | gzip > /tmp/splithome-web-amd64.tar.gz
 ssh rocky@129.80.136.208 'sudo install -d -m 0750 -o rocky -g rocky /srv/splithome && install -d -m 0750 /srv/splithome/deploy'
@@ -22,7 +25,9 @@ scp /tmp/splithome-web-amd64.tar.gz compose.prod.yaml .env.ejemplo rocky@129.80.
 scp deploy/splithome.nginx.conf deploy/respaldo.sh rocky@129.80.136.208:/srv/splithome/deploy/
 ```
 
-La inspección debe mostrar `linux/amd64`. Los comandos transfieren la imagen y la
+La inspección debe mostrar `linux/amd64`. La imagen guarda el SHA completo en
+`org.opencontainers.image.revision`. El [README](../README.md#producción-respaldo-y-revisión-desplegada)
+muestra cómo contrastar la etiqueta del contenedor en ejecución con GitHub Actions. Los comandos transfieren la imagen y la
 configuración de SplitHome. El `.env` se prepara directamente en OCI.
 
 ## Arranque en el servidor
@@ -180,7 +185,10 @@ Haz primero un respaldo con el script de esta guía. Transfiere únicamente la i
 Desde el Mac, sobre la revisión que vas a publicar:
 
 ```bash
-docker buildx build --platform linux/amd64 --load -f Dockerfile.prod -t splithome-web:oci .
+test -z "$(git status --porcelain)" || { echo "El checkout tiene cambios"; exit 1; }
+revision="$(git rev-parse HEAD)"
+docker buildx build --platform linux/amd64 --load -f Dockerfile.prod \
+  --build-arg "VCS_REF=$revision" -t splithome-web:oci .
 docker image inspect splithome-web:oci --format '{{.Os}}/{{.Architecture}}'
 docker image save --platform linux/amd64 splithome-web:oci | gzip > /tmp/splithome-web-amd64.tar.gz
 scp /tmp/splithome-web-amd64.tar.gz rocky@129.80.136.208:/srv/splithome/

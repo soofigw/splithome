@@ -358,6 +358,10 @@ class PruebasVistasGastos(BaseGastos):
         datos.update(cambios)
         return datos
 
+    def crear_desde_formulario(self, datos):
+        formulario = self.client.get(self.url("nuevo")).context["form"]
+        return self.client.post(self.url("nuevo"), {**datos, "envio": formulario.initial["envio"]})
+
     def test_vistas_protegidas_y_organizacion_ajena(self):
         gasto = self.crear_gasto()
         urls = [
@@ -392,7 +396,7 @@ class PruebasVistasGastos(BaseGastos):
     def test_formulario_con_imagen_bajo_ruta_privada_y_miniatura(self):
         self.client.force_login(self.miembro)
         self.assertContains(self.client.get(self.url("nuevo")), 'data-participante', count=3)
-        respuesta = self.client.post(self.url("nuevo"), self.datos_formulario(ticket=png()))
+        respuesta = self.crear_desde_formulario(self.datos_formulario(ticket=png()))
         gasto = Gasto.objects.get()
         self.assertRedirects(respuesta, self.url("detalle", gasto.pk))
         self.assertEqual(gasto.autor, self.m_miembro)
@@ -411,7 +415,7 @@ class PruebasVistasGastos(BaseGastos):
     def test_edicion_http_pdf_y_conservacion_del_archivo_sin_reemplazo(self):
         self.client.force_login(self.admin)
         datos = self.datos_formulario(ticket=pdf())
-        self.assertEqual(self.client.post(self.url("nuevo"), datos).status_code, 302)
+        self.assertEqual(self.crear_desde_formulario(datos).status_code, 302)
         gasto = Gasto.objects.get()
         anterior = gasto.ticket.name
         self.assertFalse(gasto.miniatura)
@@ -449,7 +453,7 @@ class PruebasVistasGastos(BaseGastos):
             with self.subTest(campo=campo):
                 datos = self.datos_formulario(ticket=png())
                 datos.update(cambio)
-                respuesta = self.client.post(self.url("nuevo"), datos)
+                respuesta = self.crear_desde_formulario(datos)
                 self.assertIn(campo, respuesta.context["form"].errors)
         self.assertFalse(Gasto.objects.exists())
 
@@ -462,7 +466,7 @@ class PruebasVistasGastos(BaseGastos):
         ):
             datos = self.datos_formulario(modalidad=tipo, participantes=ids, ticket=png())
             datos.update({f"valor_{id_}": valor for id_, valor in zip(ids, valores)})
-            self.assertEqual(self.client.post(self.url("nuevo"), datos).status_code, 302)
+            self.assertEqual(self.crear_desde_formulario(datos).status_code, 302)
             gasto = Gasto.objects.get(modalidad=tipo)
             self.assertEqual(
                 [gasto.repartos.get(participante_id=id_).importe_centavos for id_ in ids], esperado

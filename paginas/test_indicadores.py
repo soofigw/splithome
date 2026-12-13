@@ -40,3 +40,42 @@ class PruebasIndicadores(TestCase):
             })
         self.assertEqual(respuesta.status_code, 302)
         self.assertEqual(total_casas_publico(), 1)
+
+    def test_cache_html_se_reutiliza_y_se_invalida_con_los_datos(self):
+        from unittest.mock import patch
+
+        from .views import VistaInicio
+
+        ruta = reverse("inicio")
+        primero = self.client.get(ruta)
+        self.assertContains(primero, 'data-casas-aprobadas="0"')
+        with patch.object(VistaInicio, "get_context_data", side_effect=AssertionError("Render repetido")):
+            with self.assertNumQueries(0):
+                caliente = self.client.get(ruta)
+        self.assertEqual(primero.content, caliente.content)
+        self.assertFalse(caliente.cookies)
+        self.assertNotContains(caliente, "csrfmiddlewaretoken")
+
+        with self.captureOnCommitCallbacks(execute=True):
+            Organizacion.objects.create(nombre="Nueva", slug="nueva", estado="aprobada")
+        self.assertContains(self.client.get(ruta), 'data-casas-aprobadas="1"')
+
+    def test_usuarios_y_avisos_privados_quedan_fuera_del_cache_html(self):
+        from django.test import Client
+
+        ruta = reverse("inicio")
+        publica = self.client.get(ruta).content
+        usuario = get_user_model().objects.create_user(username="persona", email="privado@example.test")
+        cliente = Client()
+        cliente.force_login(usuario)
+        privada = cliente.get(ruta)
+        self.assertContains(privada, usuario.email)
+        self.assertContains(privada, "csrfmiddlewaretoken")
+        self.assertIn("no-store", privada["Cache-Control"])
+
+        cliente.post(reverse("account_logout"))
+        salida = cliente.get(ruta)
+        self.assertNotEqual(salida.content, publica)
+        self.assertNotContains(salida, usuario.email)
+        self.assertIn("no-store", salida["Cache-Control"])
+        self.assertEqual(self.client.get(ruta).content, publica)

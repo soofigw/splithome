@@ -106,14 +106,20 @@ def _validar_relaciones(casa, gasto, categoria_id, pagador_id, participantes):
 
 def guardar_gasto(
     membresia, *, descripcion, fecha, categoria_id, pagador_id, importe_centavos,
-    modalidad, participantes, gasto_id=None, comentario="", ticket_preparado=None,
+    modalidad, participantes, gasto_id=None, comentario="", ticket_preparado=None, envio_id=None,
 ):
     nuevos_archivos = []
     try:
         with transaction.atomic():
             casa, actor = bloquear_casa(membresia)
+            if envio_id and not gasto_id:
+                previo = Gasto.objects.filter(pk=envio_id).first()
+                if previo:
+                    if previo.organizacion_id != casa.pk or previo.autor_id != actor.pk:
+                        raise ValidationError("El formulario no corresponde a este gasto.")
+                    return previo
             gasto = get_object_or_404(Gasto, organizacion=casa, pk=gasto_id) if gasto_id else Gasto(
-                organizacion=casa, autor=actor
+                organizacion=casa, autor=actor, **({"pk": envio_id} if envio_id else {})
             )
             if gasto_id and not puede_editar(gasto, actor):
                 raise PermissionDenied
@@ -131,7 +137,7 @@ def guardar_gasto(
             gasto.pagador_id = pagador_id
             gasto.importe_centavos = importe_centavos
             gasto.modalidad = modalidad
-            gasto.save()
+            gasto.save(force_insert=not gasto_id)
             gasto.repartos.all().delete()
             Reparto.objects.bulk_create([
                 Reparto(gasto=gasto, participante_id=id_, importe_centavos=cuota, puntos_porcentuales=peso)

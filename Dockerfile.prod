@@ -25,3 +25,7 @@ USER django
 
 # Servidor de producción
 CMD ["gunicorn", "config.wsgi", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "2", "--timeout", "45"]
+
+# Huella de la revisión elegida al construir la imagen.
+ARG VCS_REF=unknown
+LABEL org.opencontainers.image.revision="${VCS_REF}"

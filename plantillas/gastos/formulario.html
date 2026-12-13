@@ -13,6 +13,10 @@
   {% endif %}
   <form method="post" enctype="multipart/form-data" class="card rounded-4 p-3 p-md-4" id="formulario-gasto">
     {% csrf_token %}
+    {% for campo in form.hidden_fields %}
+      {{ campo }}
+      {% for error in campo.errors %}<p class="alert alert-danger">{{ error }}</p>{% endfor %}
+    {% endfor %}
     {% for error in form.non_field_errors %}<p class="alert alert-danger">{{ error }}</p>{% endfor %}
     {{ form.descripcion|as_crispy_field }}
     <div class="row">
@@ -39,7 +43,7 @@
     {{ form.ticket|as_crispy_field }}
     {% if form.comentario %}{{ form.comentario|as_crispy_field }}{% endif %}
     <div>
-      <button type="submit" class="btn btn-primary">Guardar gasto</button>
+      <button type="submit" class="btn btn-primary" data-guardar-gasto>Guardar gasto</button>
       {% if gasto %}
         <a class="btn btn-link" href="{% url 'gastos:detalle' organizacion.slug gasto.pk %}">Cancelar</a>
       {% else %}

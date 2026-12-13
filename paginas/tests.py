@@ -1,14 +1,17 @@
 from unittest.mock import patch
 
 from django.core import mail
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import resolve, reverse
 
+from .indicadores import VERSION_CASAS
 from .views import VistaInicio
 
 
 class PruebasInicio(TestCase):
     def setUp(self):
+        cache.delete(VERSION_CASAS)
         self.respuesta = self.client.get(reverse("inicio"))
 
     def test_plantilla_inicio(self):
@@ -34,6 +37,7 @@ class PruebasErrores(TestCase):
         self.assertContains(respuesta, "No encontramos esa página", status_code=404)
 
     def test_error_500_muestra_pagina_y_avisa(self):
+        cache.delete(VERSION_CASAS)
         self.client.raise_request_exception = False
         with patch.object(
             VistaInicio, "get_context_data", side_effect=RuntimeError("falla de prueba")
