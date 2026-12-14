@@ -174,7 +174,7 @@ a { text-underline-offset: .2em; }
 .estado { background: #edf0ef; color: #31433b; font-size: .72rem; }
 .estado-revision, .estado-devuelto, .estado-reservada, .estado-pendiente { background: #fff1ce; color: #674509; }
 .estado-aprobado, .estado-confirmada { background: #d8f4e5; color: #065f46; }
-.estado-anulado, .estado-fallida, .estado-expirada { background: #f4e9e9; color: #7a2828; }
+.estado-anulado, .estado-fallida, .estado-expirada, .estado-cancelada { background: #f4e9e9; color: #7a2828; }
 
 .selector-casa { border-top: 3px solid var(--salvia); padding: clamp(1.1rem, 2.5vw, 1.75rem); }
 .selector-casa .avatar { width: 2.8rem; height: 2.8rem; font-size: 1.05rem; }

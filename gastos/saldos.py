@@ -35,6 +35,10 @@ class PagoPropuesto:
     acreedor: Membresia
     importe_centavos: int
 
+    @property
+    def deuda_total(self):
+        return -self.deudor.saldo
+
 
 def proponer_liquidaciones(membresias):
     deudores = [(membresia, -membresia.saldo) for membresia in membresias if membresia.saldo < 0]

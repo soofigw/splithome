@@ -3,7 +3,9 @@
 En el Dashboard de Stripe selecciona un sandbox de tu propia cuenta y habilita tarjeta
 y OXXO en sus métodos de pago. Usa una cuenta compatible con OXXO para Checkout en MXN.
 No hay Stripe Connect ni transferencias a integrantes. La aplicación rechaza las
-claves live y solo confirma sesiones de prueba validadas por el webhook.
+claves live y confirma únicamente cobros verificados directamente en el sandbox.
+La comprobación se ejecuta con el webhook firmado o al consultar Checkout desde
+la cuenta de la persona que paga.
 
 ## Probar con Stripe CLI desde el Mac
 
@@ -73,7 +75,10 @@ docker compose -p splithome exec web python manage.py recuperar_checkout UUID_DE
 ```
 
 En OCI añade `-f compose.prod.yaml` al comando de Compose. Si la sesión ya terminó,
-reenvía su evento firmado desde el Dashboard al destino correspondiente. Una reserva
-incierta sigue bloqueando cambios financieros hasta que se pueda verificar su
-resultado. Un cupón OXXO emitido sigue pendiente hasta el webhook de confirmación o
-falla definitiva, aunque cierre la página de Checkout.
+vuelve a consultarla en **Liquidaciones** o reenvía su evento firmado desde el
+Dashboard al destino correspondiente. Para cancelar o cambiar un Checkout
+abandonado, SplitHome consulta la sesión, solicita su expiración si sigue abierta y
+vuelve a confirmar en Stripe si quedó cerrada sin cobro. Una reserva incierta
+sigue bloqueando cambios financieros hasta verificar su resultado. Un cupón OXXO
+emitido sigue pendiente aunque se cierre la página de Checkout. Su confirmación
+puede consultarse en Stripe y el webhook de falla definitiva libera la reserva.

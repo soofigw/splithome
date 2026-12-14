@@ -1,0 +1,4 @@
+{% with nombre=usuario.get_full_name %}
+  {% if nombre %}<span class="d-block fw-semibold">{{ nombre }}</span>{% endif %}
+  <span class="text-body-secondary small text-break">{{ usuario.email }}</span>
+{% endwith %}

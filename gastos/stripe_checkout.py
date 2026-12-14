@@ -145,6 +145,20 @@ def recuperar_sesion(sesion_id, *, con_pago=False):
     return sesion
 
 
+def expirar_sesion(sesion_id):
+    try:
+        cliente_stripe().v1.checkout.sessions.expire(
+            sesion_id, options={"idempotency_key": f"splithome-expire-{sesion_id}"}
+        )
+    except stripe.InvalidRequestError as error:
+        # Stripe also rejects this request if the customer completed Checkout first.
+        _registrar_error_stripe("expirar Checkout", error)
+    except stripe.StripeError as error:
+        _registrar_error_stripe("expirar Checkout", error)
+        raise StripeNoDisponible("No se pudo verificar la cancelación. La reserva se conserva.") from error
+    return recuperar_sesion(sesion_id, con_pago=True)
+
+
 def verificar_evento(cuerpo, firma):
     if not stripe_habilitado():
         raise StripeNoDisponible("Webhook de Stripe sin configurar.")

@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 from datetime import timedelta
 from uuid import UUID
@@ -16,7 +17,8 @@ from .saldos import PagoPropuesto, membresias_con_saldo, proponer_liquidaciones
 from .servicios import bloquear_casa, bloquear_organizacion
 from .stripe_checkout import (
     APP_STRIPE, EVENTOS_STRIPE, VIGENCIA_CHECKOUT, StripeDatosInvalidos, StripeNoDisponible,
-    crear_sesion, metadata_liquidacion, recuperar_sesion, stripe_habilitado, url_checkout,
+    crear_sesion, expirar_sesion, metadata_liquidacion, recuperar_sesion, stripe_habilitado,
+    url_checkout,
 )
 
 
@@ -53,8 +55,36 @@ def opciones_de_pago(casa):
         )
 
 
+def _importe_pago(texto, maximo, metodo):
+    if texto is None:
+        importe = maximo
+    else:
+        if not re.fullmatch(r"[0-9]{1,16}(?:[.,][0-9]{1,2})?", texto):
+            raise ValidationError("Escribe un importe en MXN con hasta dos decimales.")
+        pesos, _, fraccion = texto.replace(",", ".").partition(".")
+        importe = int(pesos) * 100 + int(fraccion.ljust(2, "0"))
+    if not 0 < importe <= maximo:
+        raise ValidationError("El importe debe ser mayor que cero y no superar la propuesta vigente.")
+    if metodo == Metodo.MANUAL:
+        valido = importe == maximo and maximo < MINIMO_STRIPE
+    else:
+        valido = metodo in metodos_para_importe(importe)
+    if not valido:
+        raise ValidationError("El importe está fuera del límite de ese método de pago.")
+    if metodo != Metodo.MANUAL and not stripe_habilitado():
+        raise StripeNoDisponible("Stripe de prueba no está configurado en este entorno.")
+    return importe
+
+
+def _propuesta_vigente(casa, deudor_id, acreedor_id):
+    return next((
+        pago.importe_centavos for pago in proponer_liquidaciones(list(membresias_con_saldo(casa)))
+        if pago.deudor.pk == deudor_id and pago.acreedor.pk == acreedor_id
+    ), None)
+
+
 @transaction.atomic
-def reservar_pago(membresia, token, metodo):
+def reservar_pago(membresia, token, metodo, importe_solicitado=None):
     try:
         casa_id, deudor_id, acreedor_id, importe = signing.loads(
             token, salt=FIRMA_PROPUESTA, max_age=1800
@@ -68,17 +98,9 @@ def reservar_pago(membresia, token, metodo):
 
     casa, deudor = bloquear_casa(membresia)
     acreedor = get_object_or_404(casa.membresias, pk=acreedor_id, activa=True)
-    vigente = any(
-        pago.deudor.pk == deudor.pk and pago.acreedor.pk == acreedor.pk
-        and pago.importe_centavos == importe
-        for pago in proponer_liquidaciones(list(membresias_con_saldo(casa)))
-    )
-    if not vigente:
+    if _propuesta_vigente(casa, deudor.pk, acreedor.pk) != importe:
         raise ValidationError("La propuesta cambió. Revisa los saldos y el importe actual.")
-    if metodo not in metodos_para_importe(importe):
-        raise ValidationError("El importe está fuera del límite de ese método de pago.")
-    if metodo != Metodo.MANUAL and not stripe_habilitado():
-        raise StripeNoDisponible("Stripe de prueba no está configurado en este entorno.")
+    importe = _importe_pago(importe_solicitado, importe, metodo)
 
     abierta = Liquidacion.objects.filter(organizacion=casa, estado__in=Liquidacion.ESTADOS_ABIERTOS).first()
     if abierta:
@@ -88,6 +110,10 @@ def reservar_pago(membresia, token, metodo):
             return abierta
         raise ValidationError("Ya hay una liquidación abierta en esta casa. Espera a que se resuelva.")
 
+    return _crear_reserva(casa, deudor, acreedor, importe, metodo)
+
+
+def _crear_reserva(casa, deudor, acreedor, importe, metodo):
     return Liquidacion.objects.create(
         organizacion=casa, deudor=deudor, acreedor=acreedor, importe_centavos=importe, metodo=metodo,
         estado=Estado.PENDIENTE if metodo == Metodo.MANUAL else Estado.RESERVADA,
@@ -124,30 +150,98 @@ def vincular_sesion(liquidacion_id, casa_id, sesion):
     return liquidacion
 
 
-def abrir_checkout(membresia, liquidacion_id):
+def _checkout_del_pagador(membresia, liquidacion_id):
     liquidacion = get_object_or_404(
         Liquidacion.objects.select_related("organizacion"),
         pk=liquidacion_id, organizacion_id=membresia.organizacion_id,
     )
     if liquidacion.deudor_id != membresia.pk:
         raise PermissionDenied
-    if liquidacion.metodo == Metodo.MANUAL or liquidacion.estado != Estado.RESERVADA:
-        return None
+    return liquidacion
 
-    if liquidacion.sesion_stripe:
-        sesion = recuperar_sesion(liquidacion.sesion_stripe)
-    elif timezone.now() + timedelta(minutes=32) < liquidacion.creada_en + VIGENCIA_CHECKOUT:
+
+def _sesion_checkout(liquidacion, *, con_pago=False):
+    if not liquidacion.sesion_stripe:
+        if timezone.now() + timedelta(minutes=32) >= liquidacion.creada_en + VIGENCIA_CHECKOUT:
+            raise StripeNoDisponible(
+                "La reserva sigue protegida. Si el pago no aparece, la administración debe revisar la sesión en Stripe."
+            )
         sesion = crear_sesion(liquidacion)
-    else:
-        raise StripeNoDisponible(
-            "La reserva sigue protegida. Si el pago no aparece, la administración debe revisar la sesión en Stripe."
-        )
+        if con_pago:
+            vinculada = vincular_sesion(liquidacion.pk, liquidacion.organizacion_id, sesion)
+            return recuperar_sesion(vinculada.sesion_stripe, con_pago=True)
+        return sesion
+    if con_pago:
+        return recuperar_sesion(liquidacion.sesion_stripe, con_pago=True)
+    return recuperar_sesion(liquidacion.sesion_stripe)
 
+
+def abrir_checkout(membresia, liquidacion_id):
+    liquidacion = _checkout_del_pagador(membresia, liquidacion_id)
+    if liquidacion.metodo == Metodo.MANUAL or liquidacion.estado not in Liquidacion.ESTADOS_ABIERTOS:
+        return None
+    sesion = _sesion_checkout(liquidacion)
     vinculada = vincular_sesion(liquidacion.pk, liquidacion.organizacion_id, sesion)
-    return url_checkout(sesion) if vinculada.estado == Estado.RESERVADA else None
+    if sesion.get("status") == "open":
+        return url_checkout(sesion) if vinculada.estado == Estado.RESERVADA else None
+    actual = recuperar_sesion(vinculada.sesion_stripe, con_pago=True)
+    _revisar_checkout(membresia, liquidacion.pk, actual)
+    return None
 
 
-def _estado_confirmado_por_stripe(liquidacion, sesion, tipo):
+def cerrar_checkout(membresia, liquidacion_id, *, cambio=None):
+    liquidacion = _checkout_del_pagador(membresia, liquidacion_id)
+    if liquidacion.metodo == Metodo.MANUAL or liquidacion.estado not in Liquidacion.ESTADOS_ABIERTOS:
+        raise ValidationError("Esta liquidación ya no admite cambios ni cancelación en Stripe.")
+    if cambio is not None:
+        importe, metodo = _validar_cambio(liquidacion, cambio)
+        if (importe, metodo) == (liquidacion.importe_centavos, liquidacion.metodo):
+            raise ValidationError("El importe y el método siguen iguales. Puedes continuar el mismo Checkout.")
+
+    sesion = _sesion_checkout(liquidacion, con_pago=True)
+    _validar_sesion(liquidacion, sesion)
+    estado_pago = _estado_intencion(liquidacion, sesion)
+    se_intento_expirar = (
+        liquidacion.estado == Estado.RESERVADA
+        and sesion.get("status") == "open" and sesion.get("payment_status") == "unpaid"
+        and estado_pago in (None, "requires_payment_method", "canceled")
+        and (not sesion.get("payment_intent") or sesion["payment_intent"].get("amount_received") == 0)
+    )
+    if se_intento_expirar:
+        sesion = expirar_sesion(sesion["id"])
+    return _revisar_checkout(
+        membresia, liquidacion.pk, sesion, cancelar=se_intento_expirar, cambio=cambio
+    )
+
+
+def _validar_cambio(liquidacion, cambio):
+    texto, metodo = cambio
+    maximo = _propuesta_vigente(liquidacion.organizacion, liquidacion.deudor_id, liquidacion.acreedor_id)
+    if maximo is None:
+        raise ValidationError("La propuesta cambió. Revisa los saldos de la casa.")
+    if metodo not in (Metodo.TARJETA, Metodo.OXXO):
+        raise ValidationError("Elige tarjeta u OXXO para cambiar el Checkout.")
+    return _importe_pago(texto, maximo, metodo), metodo
+
+
+@transaction.atomic
+def _revisar_checkout(membresia, liquidacion_id, sesion, *, cancelar=False, cambio=None):
+    casa, actor = bloquear_casa(membresia)
+    liquidacion = _checkout_del_pagador(actor, liquidacion_id)
+    _validar_sesion(liquidacion, sesion)
+    if liquidacion.estado not in Liquidacion.ESTADOS_ABIERTOS:
+        return liquidacion, None
+    nuevo = _estado_confirmado_por_stripe(liquidacion, sesion, "checkout.session.completed")
+    if nuevo == Estado.EXPIRADA and cancelar:
+        nuevo = Estado.CANCELADA
+    _guardar_resultado_stripe(liquidacion, sesion, nuevo)
+    if nuevo in (Estado.CANCELADA, Estado.EXPIRADA) and cambio is not None:
+        importe, metodo = _validar_cambio(liquidacion, cambio)
+        return liquidacion, _crear_reserva(casa, actor, liquidacion.acreedor, importe, metodo)
+    return liquidacion, None
+
+
+def _estado_intencion(liquidacion, sesion):
     pago = sesion.get("payment_intent")
     if pago is not None and (
         not isinstance(pago, dict)
@@ -159,19 +253,31 @@ def _estado_confirmado_por_stripe(liquidacion, sesion, tipo):
         or (liquidacion.pago_stripe and liquidacion.pago_stripe != pago["id"])
     ):
         raise StripeDatosInvalidos("El PaymentIntent no coincide con la liquidación.")
-    estado_pago = pago.get("status") if pago else None
+    if pago is None and liquidacion.pago_stripe:
+        raise StripeNoDisponible("Stripe aún no devuelve el PaymentIntent registrado. La reserva se conserva.")
+    return pago.get("status", "") if pago else None
+
+
+def _estado_confirmado_por_stripe(liquidacion, sesion, tipo):
+    pago = sesion.get("payment_intent")
+    estado_pago = _estado_intencion(liquidacion, sesion)
     estado_sesion = sesion.get("status")
     estado_cobro = sesion.get("payment_status")
     if estado_cobro == "paid" or estado_pago == "succeeded":
         if (
             estado_sesion == "complete" and estado_cobro == "paid" and estado_pago == "succeeded"
-            and pago.get("amount_received") == liquidacion.importe_centavos
+            and type(pago.get("amount_received")) is int
+            and pago["amount_received"] == liquidacion.importe_centavos
         ):
             return Estado.CONFIRMADA
         raise StripeNoDisponible("Stripe aún no devuelve un estado de pago consistente.")
     if estado_cobro != "unpaid":
         raise StripeDatosInvalidos("Estado de cobro inesperado.")
-    if estado_sesion == "expired" and estado_pago in (None, "canceled", "requires_payment_method"):
+    if (
+        estado_sesion == "expired"
+        and estado_pago in (None, "canceled", "requires_payment_method")
+        and (pago is None or pago.get("amount_received") == 0)
+    ):
         return Estado.EXPIRADA
     if estado_sesion == "complete":
         if tipo == "checkout.session.async_payment_failed":
@@ -180,13 +286,26 @@ def _estado_confirmado_por_stripe(liquidacion, sesion, tipo):
             raise StripeNoDisponible("El pago todavía no tiene una falla definitiva en Stripe.")
         if tipo == "checkout.session.completed" and liquidacion.metodo == Metodo.OXXO:
             return Estado.PENDIENTE
-    raise StripeNoDisponible("Stripe aún no refleja el resultado esperado de la sesión.")
+    raise StripeNoDisponible("Stripe aún no refleja el resultado esperado de la sesión. La reserva se conserva.")
 
 
 def _confirmar_liquidacion(liquidacion):
     liquidacion.estado = Estado.CONFIRMADA
     liquidacion.confirmada_en = timezone.now()
     transaction.on_commit(lambda: avisar_liquidacion_confirmada(liquidacion), robust=True)
+
+
+def _guardar_resultado_stripe(liquidacion, sesion, nuevo):
+    if nuevo == Estado.CONFIRMADA:
+        _confirmar_liquidacion(liquidacion)
+    else:
+        liquidacion.estado = nuevo
+    liquidacion.sesion_stripe = sesion["id"]
+    if sesion.get("payment_intent"):
+        liquidacion.pago_stripe = sesion["payment_intent"]["id"]
+    liquidacion.save(update_fields=[
+        "estado", "sesion_stripe", "pago_stripe", "confirmada_en", "actualizada_en"
+    ])
 
 
 @transaction.atomic
@@ -200,18 +319,9 @@ def _aplicar_evento(liquidacion, evento, sesion):
         if casa.estado != Organizacion.Estado.APROBADA:
             raise StripeNoDisponible("La liquidación abierta requiere una casa activa.")
         nuevo = _estado_confirmado_por_stripe(liquidacion, sesion, evento["type"])
-        if nuevo == Estado.CONFIRMADA:
-            _confirmar_liquidacion(liquidacion)
-        else:
-            liquidacion.estado = nuevo
-        liquidacion.sesion_stripe = sesion["id"]
-        if sesion.get("payment_intent"):
-            liquidacion.pago_stripe = sesion["payment_intent"]["id"]
-        liquidacion.save(update_fields=[
-            "estado", "sesion_stripe", "pago_stripe", "confirmada_en", "actualizada_en"
-        ])
+        _guardar_resultado_stripe(liquidacion, sesion, nuevo)
     elif (
-        liquidacion.estado in (Estado.EXPIRADA, Estado.FALLIDA)
+        liquidacion.estado in (Estado.EXPIRADA, Estado.FALLIDA, Estado.CANCELADA)
         and sesion.get("payment_status") == "paid"
     ):
         raise StripeDatosInvalidos("Stripe devolvió un pago para una sesión que había cerrado sin cobro.")

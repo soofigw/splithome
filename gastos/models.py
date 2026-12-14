@@ -131,6 +131,7 @@ class Liquidacion(models.Model):
         CONFIRMADA = "confirmada", "Confirmada"
         FALLIDA = "fallida", "Fallida"
         EXPIRADA = "expirada", "Expirada"
+        CANCELADA = "cancelada", "Cancelada"
 
     ESTADOS_ABIERTOS = (Estado.RESERVADA, Estado.PENDIENTE)
 
@@ -166,7 +167,9 @@ class Liquidacion(models.Model):
             ),
             models.CheckConstraint(condition=~Q(deudor=F("acreedor")), name="liquidacion_personas_distintas"),
             models.CheckConstraint(
-                condition=Q(estado__in=["reservada", "pendiente", "confirmada", "fallida", "expirada"]),
+                condition=Q(estado__in=[
+                    "reservada", "pendiente", "confirmada", "fallida", "expirada", "cancelada"
+                ]),
                 name="liquidacion_estado_valido",
             ),
         ]

@@ -5,7 +5,7 @@ import time
 from io import StringIO
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
-from threading import Barrier
+from threading import Barrier, Event
 from unittest.mock import Mock, patch
 
 import stripe
@@ -21,10 +21,10 @@ from django.utils import timezone
 
 from organizaciones.models import Membresia, Organizacion
 
-from .liquidaciones import opciones_de_pago, procesar_evento, reservar_pago
+from .liquidaciones import cerrar_checkout, opciones_de_pago, procesar_evento, reservar_pago
 from .models import Categoria, EventoStripe, Gasto, Liquidacion, Reparto
 from .servicios import cambiar_estado, guardar_gasto
-from .stripe_checkout import StripeNoDisponible, crear_sesion, metadata_liquidacion
+from .stripe_checkout import StripeNoDisponible, crear_sesion, expirar_sesion, metadata_liquidacion
 from .tests import BaseGastos
 
 
@@ -233,6 +233,239 @@ class PruebasCheckout(BaseGastos):
             self.assertRedirects(self.iniciar(opcion), self.url("liquidaciones"))
         proveedor.assert_not_called()
         self.assertFalse(Liquidacion.objects.exists())
+
+    def test_abono_parcial_con_webhook_repetido_y_pago_completo_del_restante(self):
+        _, opcion = self.preparar_propuesta(3901)
+        self.client.force_login(self.miembro)
+        pantalla = self.client.get(self.url("liquidaciones"))
+        self.assertContains(pantalla, "Deuda total")
+        self.assertContains(pantalla, "39.01")
+        self.assertContains(pantalla, "25 %")
+        with patch("gastos.liquidaciones.crear_sesion", side_effect=sesion):
+            self.iniciar(opcion, importe="12,34")
+        abono = Liquidacion.objects.get()
+        self.assertEqual(abono.importe_centavos, 1234)
+        self.assertEqual(self.saldos()[self.m_miembro.pk], -3901)
+        remota = sesion(abono, estado="complete", pagada=True, pago="succeeded")
+        with (
+            patch("gastos.liquidaciones.recuperar_sesion", return_value=remota),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            procesar_evento(evento(remota))
+            procesar_evento(evento(remota))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(EventoStripe.objects.count(), 1)
+        self.assertEqual(self.saldos()[self.m_miembro.pk], -2667)
+        self.assertEqual(self.saldos()[self.m_admin.pk], 2667)
+        with patch("gastos.liquidaciones.crear_sesion", side_effect=sesion) as crear:
+            self.iniciar(opcion, importe="12.34")
+            crear.assert_not_called()
+            vigente = list(opciones_de_pago(self.casa))[0]
+            self.assertEqual(vigente.pago.importe_centavos, 2667)
+            self.iniciar(vigente, importe="26.67")
+        restante = Liquidacion.objects.exclude(pk=abono.pk).get()
+        remota = sesion(restante, estado="complete", pagada=True, pago="succeeded")
+        with patch("gastos.liquidaciones.recuperar_sesion", return_value=remota):
+            procesar_evento(evento(remota, id_="evt_restante"))
+        self.assertEqual(set(self.saldos().values()), {0})
+
+    def test_importe_personalizado_rechaza_invalidos_y_aplica_limites_al_abono(self):
+        _, opcion = self.preparar_propuesta(100_000_000)
+        self.client.force_login(self.miembro)
+        with patch("gastos.liquidaciones.crear_sesion", side_effect=sesion) as crear:
+            for importe, metodo in (
+                ("", "card"), ("0", "card"), ("-10", "card"), ("10.001", "card"),
+                ("1e3", "card"), ("NaN", "card"), ("1000000.01", "oxxo"),
+                ("9.99", "card"), ("9.99", "oxxo"), ("10000.01", "oxxo"),
+                ("1000000", "card"), ("12.00", "manual"), ("10.00", "otro"),
+            ):
+                with self.subTest(importe=importe, metodo=metodo):
+                    self.assertRedirects(self.iniciar(opcion, metodo, importe=importe), self.url("liquidaciones"))
+            crear.assert_not_called()
+            self.assertFalse(Liquidacion.objects.exists())
+            self.iniciar(opcion, "oxxo", importe="10000.00")
+        self.assertEqual(Liquidacion.objects.get().importe_centavos, 1_000_000)
+
+    def test_abono_no_puede_superar_propuesta_y_minimo_inclusivo(self):
+        _, opcion = self.preparar_propuesta()
+        self.client.force_login(self.miembro)
+        with patch("gastos.liquidaciones.crear_sesion", side_effect=sesion) as crear:
+            self.assertRedirects(self.iniciar(opcion, importe="17.01"), self.url("liquidaciones"))
+            crear.assert_not_called()
+            self.iniciar(opcion, "oxxo", importe="10.00")
+        self.assertEqual(Liquidacion.objects.get().importe_centavos, 1000)
+
+
+@override_settings(**CONFIG_STRIPE)
+class PruebasCerrarCheckout(BaseGastos):
+    def preparar(self, metodo="card", *, vinculada=True):
+        gasto = self.crear_gasto(importe_centavos=8000, participantes=[(self.m_miembro.pk, None)])
+        self.aprobar(gasto)
+        opcion = list(opciones_de_pago(self.casa))[0]
+        liquidacion = reservar_pago(self.m_miembro, opcion.token, metodo)
+        if vinculada:
+            liquidacion.sesion_stripe = sesion(liquidacion)["id"]
+            liquidacion.save(update_fields=["sesion_stripe"])
+        self.client.force_login(self.miembro)
+        return liquidacion
+
+    def test_cancelacion_verifica_expiracion_y_conserva_historial_y_deuda(self):
+        pago = self.preparar()
+        expirada = sesion(pago, estado="expired", pago="canceled")
+        url = self.url("cerrar_checkout", pago.pk, "cancelar")
+        with (
+            patch("gastos.liquidaciones.recuperar_sesion", side_effect=[sesion(pago), expirada]),
+            patch("gastos.liquidaciones.expirar_sesion", return_value=expirada) as expirar,
+        ):
+            respuesta = self.client.post(url, follow=True)
+            self.assertContains(respuesta, "Cancelada")
+            procesar_evento(evento(expirada, "expired"))
+            procesar_evento(evento(expirada, "expired"))
+        expirar.assert_called_once_with(pago.sesion_stripe)
+        pago.refresh_from_db()
+        self.assertEqual(pago.estado, Liquidacion.Estado.CANCELADA)
+        self.assertEqual(self.saldos()[self.m_miembro.pk], -8000)
+        self.assertEqual(EventoStripe.objects.count(), 1)
+
+    def test_cambia_en_ambas_direcciones_con_reserva_e_id_distintos(self):
+        pago = self.preparar()
+        for metodo, importe in (("oxxo", 4000), ("card", 6000)):
+            with self.subTest(metodo=metodo):
+                with (
+                    patch("gastos.liquidaciones.recuperar_sesion", return_value=sesion(pago)),
+                    patch("gastos.liquidaciones.expirar_sesion", return_value=sesion(pago, estado="expired")),
+                    patch("gastos.liquidaciones.crear_sesion", side_effect=sesion) as crear,
+                ):
+                    url = self.url("cerrar_checkout", pago.pk, "cambiar")
+                    datos = {"importe": str(importe // 100), "metodo": metodo}
+                    respuesta = self.client.post(url, datos)
+                    self.client.post(url, datos)
+                nueva = Liquidacion.objects.get(estado=Liquidacion.Estado.RESERVADA)
+                self.assertNotEqual(nueva.pk, pago.pk)
+                self.assertNotEqual(nueva.sesion_stripe, pago.sesion_stripe)
+                self.assertEqual((nueva.importe_centavos, nueva.metodo), (importe, metodo))
+                self.assertEqual(respuesta.url, sesion(nueva)["url"])
+                crear.assert_called_once()
+                pago.refresh_from_db()
+                self.assertEqual(pago.estado, Liquidacion.Estado.CANCELADA)
+                pago = nueva
+        self.assertEqual(Liquidacion.objects.count(), 3)
+
+    def test_cambio_invalido_no_cierra_checkout_vigente(self):
+        pago = self.preparar()
+        with patch("gastos.liquidaciones.recuperar_sesion") as consulta:
+            respuesta = self.client.post(self.url("cerrar_checkout", pago.pk, "cambiar"), {
+                "importe": "80.01", "metodo": "oxxo",
+            }, follow=True)
+        self.assertContains(respuesta, "no superar la propuesta vigente")
+        consulta.assert_not_called()
+        pago.refresh_from_db()
+        self.assertEqual(pago.estado, Liquidacion.Estado.RESERVADA)
+
+    def test_cupon_oxxo_sin_webhook_aun_impide_cancelar_o_cambiar(self):
+        pago = self.preparar("oxxo")
+        remota = sesion(pago, estado="complete", pago="requires_action")
+        with (
+            patch("gastos.liquidaciones.recuperar_sesion", return_value=remota),
+            patch("gastos.liquidaciones.expirar_sesion") as expirar,
+            patch("gastos.liquidaciones.crear_sesion") as crear,
+        ):
+            for accion in ("cancelar", "cambiar"):
+                respuesta = self.client.post(self.url("cerrar_checkout", pago.pk, accion), {
+                    "importe": "20", "metodo": "card",
+                }, follow=True)
+                self.assertContains(respuesta, "referencia OXXO pendiente")
+        expirar.assert_not_called()
+        crear.assert_not_called()
+        pago.refresh_from_db()
+        self.assertEqual(pago.estado, Liquidacion.Estado.PENDIENTE)
+        self.assertEqual(self.saldos()[self.m_miembro.pk], -8000)
+
+    def test_pago_remoto_ya_confirmado_se_reconcilia_y_no_se_puede_cancelar(self):
+        pago = self.preparar()
+        remota = sesion(pago, estado="complete", pago="succeeded", pagada=True)
+        url = self.url("cerrar_checkout", pago.pk, "cancelar")
+        with (
+            patch("gastos.liquidaciones.recuperar_sesion", return_value=remota) as consulta,
+            patch("gastos.liquidaciones.expirar_sesion") as expirar,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self.assertContains(self.client.post(url, follow=True), "Stripe ya confirmó el pago")
+            self.assertContains(self.client.post(url, follow=True), "ya no admite cambios ni cancelación")
+            consulta.assert_called_once()
+            procesar_evento(evento(remota))
+        expirar.assert_not_called()
+        pago.refresh_from_db()
+        self.assertEqual(pago.estado, Liquidacion.Estado.CONFIRMADA)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(set(self.saldos().values()), {0})
+
+    def test_timeout_o_expiracion_no_confirmada_no_liberan_ni_crean_reemplazo(self):
+        pago = self.preparar()
+        url = self.url("cerrar_checkout", pago.pk, "cambiar")
+        datos = {"importe": "20", "metodo": "oxxo"}
+        for operacion in ("recuperar_sesion", "expirar_sesion"):
+            with self.subTest(operacion=operacion):
+                with (
+                    patch("gastos.liquidaciones.recuperar_sesion", return_value=sesion(pago)),
+                    patch(f"gastos.liquidaciones.{operacion}", side_effect=StripeNoDisponible("Reserva protegida")),
+                    patch("gastos.liquidaciones.crear_sesion") as crear,
+                ):
+                    self.assertContains(self.client.post(url, datos, follow=True), "Reserva protegida")
+                crear.assert_not_called()
+        with (
+            patch("gastos.liquidaciones.recuperar_sesion", return_value=sesion(pago)),
+            patch("gastos.liquidaciones.expirar_sesion", return_value=sesion(pago)),
+        ):
+            self.assertContains(self.client.post(url, datos, follow=True), "resultado esperado")
+        self.assertEqual(Liquidacion.objects.count(), 1)
+        pago.refresh_from_db()
+        self.assertEqual(pago.estado, Liquidacion.Estado.RESERVADA)
+
+    def test_checkout_heredado_con_sesion_vinculada_no_se_recrea(self):
+        pago = self.preparar()
+        Liquidacion.objects.filter(pk=pago.pk).update(
+            version_checkout=1, creada_en=timezone.now() - timedelta(days=2)
+        )
+        with (
+            patch("gastos.liquidaciones.recuperar_sesion", return_value=sesion(pago, estado="expired")),
+            patch("gastos.liquidaciones.crear_sesion") as crear,
+            patch("gastos.liquidaciones.expirar_sesion") as expirar,
+        ):
+            self.client.post(self.url("cerrar_checkout", pago.pk, "cancelar"))
+        crear.assert_not_called()
+        expirar.assert_not_called()
+        pago.refresh_from_db()
+        self.assertEqual(pago.estado, Liquidacion.Estado.EXPIRADA)
+        self.assertEqual(pago.version_checkout, 1)
+
+    def test_reserva_antigua_sin_id_no_se_libera(self):
+        pago = self.preparar(vinculada=False)
+        Liquidacion.objects.filter(pk=pago.pk).update(creada_en=timezone.now() - timedelta(days=2))
+        with patch("gastos.liquidaciones.crear_sesion") as crear:
+            respuesta = self.client.post(self.url("cerrar_checkout", pago.pk, "cancelar"), follow=True)
+        crear.assert_not_called()
+        self.assertContains(respuesta, "reserva sigue protegida")
+        pago.refresh_from_db()
+        self.assertEqual(pago.estado, Liquidacion.Estado.RESERVADA)
+        self.assertIsNone(pago.sesion_stripe)
+
+    def test_cerrar_requiere_post_csrf_y_pagador_de_la_casa(self):
+        pago = self.preparar()
+        with patch("gastos.liquidaciones.recuperar_sesion") as consulta:
+            for accion in ("cancelar", "cambiar"):
+                url = self.url("cerrar_checkout", pago.pk, accion)
+                self.client.force_login(self.miembro)
+                self.assertEqual(self.client.get(url).status_code, 405)
+                estricto = Client(enforce_csrf_checks=True)
+                estricto.force_login(self.miembro)
+                self.assertEqual(estricto.post(url).status_code, 403)
+                for usuario, esperado in ((self.admin, 403), (self.tercero, 403), (self.ajeno, 404)):
+                    self.client.force_login(usuario)
+                    self.assertEqual(self.client.post(url).status_code, esperado)
+                self.client.logout()
+                self.assertEqual(self.client.post(url).status_code, 302)
+        consulta.assert_not_called()
 
 
 @override_settings(**CONFIG_STRIPE)
@@ -455,6 +688,29 @@ class PruebasClienteStripe(SimpleTestCase):
         self.assertNotIn("sk_test_secreto", salida)
         self.assertNotIn("persona@example.com", salida)
 
+    def test_expirar_reconsulta_si_checkout_gano_la_carrera(self):
+        sdk = Mock()
+        api = sdk.v1.checkout.sessions
+        api.expire.side_effect = stripe.InvalidRequestError("Sesión completa", None, http_status=400)
+        id_sesion = "cs_test_carrera"
+        actual = {"id": id_sesion, "status": "complete", "payment_status": "paid"}
+        api.retrieve.return_value.to_dict.return_value = actual
+        with patch("gastos.stripe_checkout.stripe.StripeClient", return_value=sdk):
+            self.assertEqual(expirar_sesion(id_sesion), actual)
+        api.expire.assert_called_once_with(id_sesion, options={
+            "idempotency_key": f"splithome-expire-{id_sesion}",
+        })
+        api.retrieve.assert_called_once_with(id_sesion, {"expand": ["payment_intent"]})
+
+    def test_timeout_de_expiracion_conserva_la_incertidumbre(self):
+        sdk = Mock()
+        api = sdk.v1.checkout.sessions
+        api.expire.side_effect = stripe.APIConnectionError("Timeout")
+        with patch("gastos.stripe_checkout.stripe.StripeClient", return_value=sdk):
+            with self.assertRaises(StripeNoDisponible):
+                expirar_sesion("cs_test_carrera")
+        api.retrieve.assert_not_called()
+
 
 @override_settings(**CONFIG_STRIPE)
 class PruebasPagosConcurrentes(TransactionTestCase):
@@ -526,3 +782,52 @@ class PruebasPagosConcurrentes(TransactionTestCase):
         self.assertEqual(len(mail.outbox), 1)
         liquidacion.refresh_from_db()
         self.assertEqual(liquidacion.estado, "confirmada")
+
+    def test_cambio_concurrente_con_webhook_de_cobro_no_abre_un_segundo_checkout(self):
+        liquidacion = reservar_pago(self.deudor, self.opcion.token, "card")
+        abierta = sesion(liquidacion)
+        liquidacion.sesion_stripe = abierta["id"]
+        liquidacion.save(update_fields=["sesion_stripe"])
+        pagada = sesion(liquidacion, estado="complete", pago="succeeded", pagada=True)
+        expirar_iniciado = Event()
+        webhook_finalizado = Event()
+
+        def simular_stripe(*args, **kwargs):
+            self.assertFalse(connection.in_atomic_block)
+            return pagada if expirar_iniciado.is_set() else abierta
+
+        def intentar_expirar(*args):
+            self.assertFalse(connection.in_atomic_block)
+            expirar_iniciado.set()
+            self.assertTrue(webhook_finalizado.wait(timeout=5))
+            return pagada
+
+        def cambiar():
+            try:
+                return cerrar_checkout(self.deudor, liquidacion.pk, cambio=("12.00", "oxxo"))
+            finally:
+                connections.close_all()
+
+        def confirmar():
+            try:
+                self.assertTrue(expirar_iniciado.wait(timeout=5))
+                procesar_evento(evento(pagada))
+                procesar_evento(evento(pagada))
+            finally:
+                webhook_finalizado.set()
+                connections.close_all()
+
+        with (
+            patch("gastos.liquidaciones.recuperar_sesion", side_effect=simular_stripe),
+            patch("gastos.liquidaciones.expirar_sesion", side_effect=intentar_expirar),
+            ThreadPoolExecutor(max_workers=2) as ejecutor,
+        ):
+            cambio = ejecutor.submit(cambiar)
+            webhook = ejecutor.submit(confirmar)
+            anterior, nueva = cambio.result(timeout=10)
+            webhook.result(timeout=10)
+        self.assertIsNone(nueva)
+        self.assertEqual(anterior.estado, Liquidacion.Estado.CONFIRMADA)
+        self.assertEqual(Liquidacion.objects.count(), 1)
+        self.assertEqual(EventoStripe.objects.count(), 1)
+        self.assertEqual(len(mail.outbox), 1)

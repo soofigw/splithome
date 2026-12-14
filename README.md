@@ -69,9 +69,15 @@ reglas de cierre y publicación segura en OCI. Django Admin conserva su acción 
   correcciones o anulaciones de un aprobado se reflejan al recalcular los saldos.
 - Un integrante puede salir con saldo cero, sin gastos pendientes que le afecten y sin
   una liquidación abierta en la casa. La casa debe conservar un administrador.
-- El servidor recalcula la propuesta antes de abrir Checkout. Hay una liquidación
-  abierta por casa. El webhook firmado valida el resultado en Stripe y evita confirmar
-  el mismo pago dos veces. La URL de retorno solo consulta el estado.
+- Cada propuesta admite el pago total o un abono personalizado. El servidor vuelve a
+  calcular el máximo vigente y valida el importe en centavos. El saldo cambia por
+  el importe confirmado y la siguiente propuesta refleja el saldo restante.
+- Hay una liquidación abierta por casa. Solo quien paga puede reanudar, cambiar o
+  cancelar su Checkout. Para cambiarlo, primero debe cerrarse la sesión anterior.
+  Una referencia OXXO vigente o una respuesta incierta de Stripe conservan la reserva.
+- El webhook firmado consulta el resultado vigente en Stripe y evita confirmar
+  un pago dos veces. **Consultar estado en Stripe** también puede conciliar un
+  cobro confirmado directamente por Stripe. La URL de retorno solo muestra el estado local.
 - JPEG, PNG, WebP y PDF admiten hasta 5 MB. Las descargas y miniaturas pasan por una
   vista que valida la membresía. Los tickets se guardan en `archivos_privados/`
   fuera de los medios públicos.
@@ -151,14 +157,31 @@ del entorno correspondiente. La clave secreta debe ser de prueba. El webhook
 CLI en local o el del destino HTTPS en OCI. Consulta la
 [guía de pruebas y recuperación de reservas](deploy/STRIPE.md).
 
+En MXN, SplitHome acepta tarjeta de **$10.00 a $999,999.99** y OXXO de
+**$10.00 a $10,000.00**. Las propuestas menores de $10.00 conservan el ajuste
+de prueba con confirmación del acreedor. Los límites se validan sobre el abono,
+así que una propuesta superior al máximo de OXXO se puede pagar por partes.
+[Límites de tarjeta en Stripe](https://docs.stripe.com/currencies#minimum-and-maximum-charge-amounts)
+· [Límites y resolución de OXXO](https://docs.stripe.com/payments/oxxo#payment-support).
+
+Para publicar esta versión, aplica `gastos.0005_liquidacion_cancelada` antes de
+habilitar el código nuevo. La migración solo amplía los estados permitidos y
+conserva las reservas existentes. Si una reserva antigua perdió su identificador
+local, verifica la sesión en Stripe y vincúlala con `recuperar_checkout` antes de
+intentar cancelarla. Conserva su historial. Una vez que haya liquidaciones en
+estado **Cancelada**, revertir la migración requeriría resolver primero la
+incompatibilidad de ese estado con la restricción anterior.
+
 ## Pruebas
 
-La suite incluye **152 pruebas** con PostgreSQL y una base de pruebas separada.
+La suite incluye **167 pruebas** con PostgreSQL y una base de pruebas separada.
 Cubre roles, permisos por objeto, aislamiento, repartos, estados, saldos, Webhook
 simulado, archivos, filtros, exportación, caché e idempotencia concurrente. Los
 presupuestos de consultas incluyen el panel, gastos, integrantes, saldos,
 liquidaciones, categorías, exportación y listados de administración. Las pruebas
 automatizadas de Stripe no generan cargos.
+Las regresiones de Checkout incluyen pagos parciales y completos, límites,
+cancelaciones, cambios de método, reservas antiguas y confirmaciones concurrentes.
 Las pruebas de plataforma también cubren CSRF, aislamiento, cierres concurrentes,
 transferencia, protección de cuentas y webhooks tardíos en casas archivadas.
 

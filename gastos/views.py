@@ -23,7 +23,9 @@ from .archivos import TIPOS_ARCHIVO
 from .dashboard import FiltroPeriodo, gastos_del_periodo
 from .envios import id_del_envio
 from .forms import FormularioCategoria, FormularioFiltros, FormularioGasto
-from .liquidaciones import abrir_checkout, opciones_de_pago, procesar_evento, reservar_pago, resolver_ajuste
+from .liquidaciones import (
+    abrir_checkout, cerrar_checkout, opciones_de_pago, procesar_evento, reservar_pago, resolver_ajuste,
+)
 from .models import Categoria, Gasto, Liquidacion
 from .saldos import membresias_con_saldo
 from .servicios import acciones_disponibles, cambiar_estado, guardar_categoria, guardar_gasto, puede_editar, salir_de_casa
@@ -226,9 +228,15 @@ class VistaLiquidaciones(VistaDeCasa, TemplateView):
         liquidaciones = Liquidacion.objects.filter(organizacion=self.organizacion).select_related(
             "deudor__usuario", "acreedor__usuario"
         ).order_by("-creada_en", "pk")
+        abierta = liquidaciones.filter(estado__in=Liquidacion.ESTADOS_ABIERTOS).first()
+        propuesta_abierta = next((
+            opcion.pago for opcion in opciones if abierta
+            and opcion.pago.deudor.pk == abierta.deudor_id
+            and opcion.pago.acreedor.pk == abierta.acreedor_id
+        ), None)
         return super().get_context_data(
             pagos=[opcion.pago for opcion in opciones], opciones=opciones,
-            liquidacion_abierta=liquidaciones.filter(estado__in=Liquidacion.ESTADOS_ABIERTOS).first(),
+            liquidacion_abierta=abierta, propuesta_abierta=propuesta_abierta,
             historial=Paginator(liquidaciones, 20).get_page(self.request.GET.get("page")),
             stripe_disponible=stripe_habilitado(),
             **kwargs,
@@ -239,7 +247,8 @@ class VistaIniciarPago(VistaDeCasa, View):
     def post(self, request, slug):
         try:
             liquidacion = reservar_pago(
-                self.membresia, request.POST.get("propuesta", ""), request.POST.get("metodo", "")
+                self.membresia, request.POST.get("propuesta", ""), request.POST.get("metodo", ""),
+                request.POST.get("importe"),
             )
         except (ValidationError, StripeNoDisponible) as error:
             messages.error(request, error.messages[0] if isinstance(error, ValidationError) else str(error))
@@ -254,6 +263,37 @@ class VistaIniciarPago(VistaDeCasa, View):
 class VistaContinuarPago(VistaDeCasa, View):
     def post(self, request, slug, pk):
         return _ir_a_checkout(request, self.membresia, pk)
+
+
+class VistaCerrarCheckout(VistaDeCasa, View):
+    def post(self, request, slug, pk, accion):
+        if accion not in ("cancelar", "cambiar"):
+            raise Http404
+        cambio = (
+            (request.POST.get("importe", ""), request.POST.get("metodo", ""))
+            if accion == "cambiar" else None
+        )
+        try:
+            anterior, nueva = cerrar_checkout(self.membresia, pk, cambio=cambio)
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+        except StripeNoDisponible as error:
+            messages.warning(request, str(error))
+        except StripeDatosInvalidos:
+            logger.error("Stripe devolvió una sesión que no coincide con la liquidación %s.", pk)
+            messages.error(request, "No se pudo validar Checkout. La reserva sigue protegida.")
+        else:
+            estado = Liquidacion.Estado
+            if nueva:
+                messages.success(request, "El Checkout anterior se cerró. Continúa con el nuevo importe o método.")
+                return _ir_a_checkout(request, self.membresia, nueva.pk)
+            if anterior.estado == estado.CONFIRMADA:
+                messages.success(request, "Stripe ya confirmó el pago y el saldo se actualizó.")
+            elif anterior.estado == estado.PENDIENTE:
+                messages.warning(request, "Hay una referencia OXXO pendiente. Espera su resolución en Stripe.")
+            else:
+                messages.info(request, "El Checkout anterior está cerrado. Revisa el historial y las propuestas vigentes.")
+        return redirect("gastos:liquidaciones", slug=slug)
 
 
 def _ir_a_checkout(request, membresia, liquidacion_id):

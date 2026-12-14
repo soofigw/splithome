@@ -218,6 +218,32 @@ El ajuste manual histórico cancelado conserva el estado Fallida y no abona.
    eventos en Stripe CLI en local o en el destino público del sandbox cuando
    hagas la revisión de OCI.
 
+### Ensayo de abonos, cambios y cancelación
+
+Usa un escenario aislado con una deuda de al menos $40 MXN y el sandbox de Stripe.
+Si quieres conservar el recorrido anterior intacto, practica en una casa local
+de ensayo.
+
+1. **Abono.** Desde la cuenta deudora abre **Liquidaciones**. En su propuesta,
+   pulsa **25 %**, **50 %**, **75 %** o **100 %**, o escribe un importe con hasta
+   dos decimales. Contrasta la deuda total y el saldo restante estimado. Prueba
+   un importe mayor a la propuesta o inferior a $10.00 MXN y comprueba que se
+   rechaza. Con un abono válido elige **Tarjeta**, confirma en el sandbox y
+   verifica que el historial registra solo el abono y aparece una nueva propuesta.
+2. **Cambio de método e importe.** Abre el Checkout de tarjeta para el saldo
+   restante, vuelve a SplitHome sin pagar y abre **Cambiar importe o método de pago**.
+   Selecciona **OXXO** e indica un importe válido entre $10.00 y $10,000.00 MXN.
+   Pulsa **Cerrar Checkout anterior y abrir otro**. El Checkout nuevo debe
+   mostrar el importe elegido. El anterior debe quedar **Cancelada** o
+   **Expirada** en el historial y su enlace dejará de aceptar pagos. Antes de
+   generar un cupón, puedes repetir la operación de OXXO a tarjeta.
+3. **Cancelación.** Vuelve de un Checkout abierto sin pagar y pulsa **Cancelar
+   liquidación → Confirmar cancelación**. Tras verificarse en Stripe, debe
+   desaparecer la reserva y reaparecer la propuesta. El saldo no cambia.
+4. **Referencia vigente.** Genera el cupón OXXO de prueba. El panel muestra
+   **Pendiente** y permite **Consultar estado en Stripe**. Otra persona no puede
+   iniciar un Checkout en la casa mientras Stripe no confirme el resultado.
+
 Los saldos y los pagos confirmados se conservan. Para repetir el video después
 de pagar ambos, registra gastos nuevos en la casa o usa una base local separada
 de ensayo. Volver a ejecutar la actualización no cancela pagos ni recrea deudas.
