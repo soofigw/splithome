@@ -41,6 +41,27 @@ SESSION_COOKIE_SECURE = env.bool("SESSION_COOKIE_SECURE", default=False)
 CSRF_COOKIE_SECURE = env.bool("CSRF_COOKIE_SECURE", default=False)
 
 
+# Gunicorn recoge este stderr aun con DEBUG=False. El filtro omite rutas y cabeceras.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {"csrf_sin_datos": {"()": "config.logging.MotivoCSRFSinDatos"}},
+    "handlers": {
+        "csrf_stderr": {
+            "class": "logging.StreamHandler",
+            "level": "WARNING",
+            "filters": ["csrf_sin_datos"],
+        },
+    },
+    "loggers": {
+        "django.security.csrf": {
+            "handlers": ["csrf_stderr"],
+            "level": "WARNING",
+            "propagate": False,
+        },
+    },
+}
+
 # Application definition
 
 INSTALLED_APPS = [
@@ -69,6 +90,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    "config.middleware.PaginasPrivadasSinCache",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",

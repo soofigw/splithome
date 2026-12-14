@@ -125,7 +125,9 @@ class VistaInvitar(LoginRequiredMixin, OrganizacionMixin, FormView):
 class VistaAceptarInvitacion(LoginRequiredMixin, View):
     def dispatch(self, request, *args, **kwargs):
         respuesta = super().dispatch(request, *args, **kwargs)
-        respuesta["Referrer-Policy"] = "no-referrer"
+        # Chrome envía Origin: null con no-referrer al enviar un formulario.
+        # strict-origin conserva el origen HTTPS sin divulgar el token de la URL.
+        respuesta["Referrer-Policy"] = "strict-origin"
         return respuesta
 
     def get(self, request, token):

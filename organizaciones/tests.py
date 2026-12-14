@@ -198,7 +198,7 @@ class PruebasInvitaciones(TestCase):
         self.client.force_login(self.invitada)
         respuesta = self.client.get(url)
         self.assertContains(respuesta, "Aceptar invitación")
-        self.assertEqual(respuesta["Referrer-Policy"], "no-referrer")
+        self.assertEqual(respuesta["Referrer-Policy"], "strict-origin")
         self.assertIn("no-store", respuesta["Cache-Control"])
         invitacion.refresh_from_db()
         self.assertIsNone(invitacion.aceptada_en)
