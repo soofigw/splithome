@@ -22,6 +22,8 @@ individual de Desarrollo Web Full Stack II, tema 31.
 - Stripe Checkout **exclusivamente en modo de prueba** con tarjeta y OXXO en MXN.
   Las confirmaciones actualizan el saldo de demostración. SplitHome no transfiere fondos.
 - Avisos de invitación, gasto devuelto y liquidación confirmada en texto y HTML.
+- Panel de plataforma para moderar casas, resolver cierres y gestionar acceso de cuentas.
+- Configuración de casa para editar datos generales, transferir la administración y solicitar el cierre.
 
 ## Arquitectura y tecnologías
 
@@ -33,7 +35,7 @@ Producción usa Docker Compose, Gunicorn, WhiteNoise, Nginx y HTTPS.
 | Componente | Responsabilidad |
 |---|---|
 | `cuentas` | Usuario personalizado. Allauth gestiona ingreso por correo, verificación y recuperación. |
-| `organizaciones` | Registro, aprobación, membresías, invitaciones e identificación de la casa mediante `OrganizacionMixin`. |
+| `organizaciones` | Registro, membresías, invitaciones, configuración, cierre y auditoría de plataforma. `OrganizacionMixin` aplica el aislamiento y el modo de solo lectura. |
 | `gastos` | Gastos, repartos, historial, saldos, categorías, archivos privados, panel, CSV, Stripe y comandos de demostración. |
 | `paginas` | Portada pública y caché del HTML anónimo. |
 | `deploy` | Guías de OCI y Stripe, configuración de Nginx y script de respaldo. |
@@ -46,10 +48,13 @@ devuelve **403**.
 
 | Rol | Acceso |
 |---|---|
-| Administrador de plataforma | Grupo de Django con permiso propio para aprobar casas mediante una acción de Django admin. Para entrar a una casa privada requiere membresía. |
-| Administrador de casa | Invita, administra categorías, aprueba, devuelve y anula gastos según el estado. Puede corregir gastos aprobados con motivo. |
+| Administrador de plataforma | Usa `/plataforma/` para moderar casas, resolver cierres y gestionar cuentas. Requiere personal de Django y el permiso `organizaciones.aprobar_organizacion`, asignado al grupo **Administradores de plataforma**. Las vistas privadas de casa requieren membresía. |
+| Administrador de casa | Gestiona su casa desde `/o/<slug>/configuracion/`. También invita, administra categorías y aprueba, devuelve y anula gastos según el estado. Puede corregir gastos aprobados con motivo. |
 | Miembro | Registra gastos, edita y envía sus borradores o devueltos según el estado, consulta el panel y puede iniciar sus propias liquidaciones. |
 | Visitante anónimo | Puede abrir la portada y las pantallas públicas de cuenta. Las vistas de casa requieren autenticación. |
+
+El [manual de administración](deploy/PLATAFORMA.md) documenta rutas, auditoría,
+reglas de cierre y publicación segura en OCI. Django Admin conserva su acción de aprobación.
 
 ## Reglas de negocio
 
@@ -148,12 +153,14 @@ CLI en local o el del destino HTTPS en OCI. Consulta la
 
 ## Pruebas
 
-La suite incluye **140 pruebas** con PostgreSQL y una base de pruebas separada.
+La suite incluye **152 pruebas** con PostgreSQL y una base de pruebas separada.
 Cubre roles, permisos por objeto, aislamiento, repartos, estados, saldos, Webhook
 simulado, archivos, filtros, exportación, caché e idempotencia concurrente. Los
 presupuestos de consultas incluyen el panel, gastos, integrantes, saldos,
 liquidaciones, categorías, exportación y listados de administración. Las pruebas
 automatizadas de Stripe no generan cargos.
+Las pruebas de plataforma también cubren CSRF, aislamiento, cierres concurrentes,
+transferencia, protección de cuentas y webhooks tardíos en casas archivadas.
 
 ```bash
 docker compose -p splithome exec web python manage.py check

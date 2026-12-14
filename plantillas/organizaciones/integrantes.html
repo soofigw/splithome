@@ -3,7 +3,7 @@
 {% block contenido_casa %}
   <header class="pagina-cabecera">
     <div><p class="subtitulo">{{ organizacion.nombre }}</p><h1>Integrantes</h1><p class="text-body-secondary mb-0">Personas con acceso a la casa.</p></div>
-    {% if membresia_actual.rol == "administrador" %}
+    {% if membresia_actual.rol == "administrador" and not casa_archivada %}
       <a class="btn btn-primary" href="{% url 'organizaciones:invitar' organizacion.slug %}">{% include "componentes/icono.html" with nombre="mail" %} Invitar a la casa</a>
     {% endif %}
   </header>
@@ -14,5 +14,5 @@
       {% endfor %}
     </ul>
   </section>
-  <a class="btn btn-link link-danger px-0 mt-3" href="{% url 'gastos:salir' organizacion.slug %}">Salir de la casa</a>
+  {% if not casa_archivada %}<a class="btn btn-link link-danger px-0 mt-3" href="{% url 'gastos:salir' organizacion.slug %}">Salir de la casa</a>{% endif %}
 {% endblock %}

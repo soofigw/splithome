@@ -9,7 +9,7 @@ class PaginasPrivadasSinCache:
         respuesta = self.get_response(request)
         autenticacion = request.path_info.startswith("/cuentas/")
         vista = request.resolver_match
-        if autenticacion or (vista and vista.app_name in {"organizaciones", "gastos", "admin"}):
+        if autenticacion or (vista and vista.app_name in {"organizaciones", "gastos", "admin", "plataforma"}):
             directivas = {valor.strip().lower() for valor in respuesta.get("Cache-Control", "").split(",")}
             if "no-store" not in directivas:
                 add_never_cache_headers(respuesta)

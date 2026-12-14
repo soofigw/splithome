@@ -3,6 +3,7 @@
   <div class="casa-layout">
     {% include "gastos/navegacion.html" %}
     <div class="casa-contenido{% block clase_contenido_casa %}{% endblock %}">
+      {% if casa_archivada %}<p class="alert alert-info" role="status">Casa archivada. Puedes consultar el historial en modo de solo lectura.</p>{% endif %}
       {% block contenido_casa %}{% endblock %}
     </div>
   </div>

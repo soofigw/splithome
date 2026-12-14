@@ -1,0 +1,9 @@
+{% extends "_base.html" %}
+{% block titulo %}Acción no aplicada · SplitHome{% endblock %}
+{% block contenido %}
+<section class="panel error-panel">
+  <h1 class="h3">No se pudo aplicar la acción</h1>
+  <ul>{% for error in errores %}<li>{{ error }}</li>{% endfor %}</ul>
+  <a href="{% url 'inicio' %}" class="btn btn-outline-primary">Ir al inicio</a>
+</section>
+{% endblock %}

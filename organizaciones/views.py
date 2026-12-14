@@ -82,6 +82,7 @@ class VistaInvitar(LoginRequiredMixin, OrganizacionMixin, FormView):
     template_name = "organizaciones/invitar.html"
     form_class = FormularioInvitacion
     requiere_administrador = True
+    solo_casa_activa = True
 
     def form_valid(self, form):
         correo = form.cleaned_data["correo"].lower()

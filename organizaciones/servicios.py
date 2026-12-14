@@ -3,12 +3,14 @@ import secrets
 from datetime import timedelta
 
 from allauth.account.models import EmailAddress
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from .models import Invitacion, Membresia, Organizacion
+from .permisos import bloquear_plataforma
 
 
 def hash_token(token):
@@ -17,6 +19,9 @@ def hash_token(token):
 
 @transaction.atomic
 def registrar_organizacion(formulario, usuario):
+    bloquear_plataforma()
+    if not get_user_model().objects.filter(pk=usuario.pk, is_active=True).exists():
+        raise PermissionDenied
     organizacion = formulario.save()
     Membresia.objects.create(
         organizacion=organizacion, usuario=usuario, rol=Membresia.Rol.ADMINISTRADOR
@@ -31,7 +36,7 @@ def emitir_invitacion(organizacion, usuario, correo, rol):
         estado=Organizacion.Estado.APROBADA,
     )
     if not organizacion.membresias.filter(
-        usuario=usuario, activa=True, rol=Membresia.Rol.ADMINISTRADOR
+        usuario=usuario, usuario__is_active=True, activa=True, rol=Membresia.Rol.ADMINISTRADOR
     ).exists():
         raise PermissionDenied
 
@@ -67,12 +72,15 @@ def buscar_invitacion(token):
 
 @transaction.atomic
 def aceptar_invitacion(token, usuario):
+    bloquear_plataforma()
     invitacion = buscar_invitacion(token)
     get_object_or_404(
         Organizacion.objects.select_for_update(),
         pk=invitacion.organizacion_id, estado=Organizacion.Estado.APROBADA,
     )
     invitacion = buscar_invitacion(token)
+    if not get_user_model().objects.filter(pk=usuario.pk, is_active=True).exists():
+        raise PermissionDenied
     if not correo_verificado(usuario, invitacion.correo):
         raise PermissionDenied("Inicia sesión con la cuenta que verificó el correo invitado.")
     if not invitacion.disponible:

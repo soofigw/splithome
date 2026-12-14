@@ -1,0 +1,14 @@
+<details class="mb-2">
+  <summary>{{ titulo }}</summary>
+  <form method="post" action="{{ destino }}" class="formulario mt-2">
+    {% csrf_token %}
+    {% if borrar %}
+      <p>Esta acción es definitiva. La solicitud y la auditoría conservarán el identificador de la casa.</p>
+      <label class="form-label" for="confirmacion-cierre">Escribe <strong>{{ casa.slug }}</strong> para confirmar</label>
+      <input class="form-control mb-2" id="confirmacion-cierre" name="confirmacion" maxlength="100" required>
+    {% endif %}
+    <label class="form-label" for="motivo-{{ clave }}">Motivo</label>
+    <textarea class="form-control mb-2" id="motivo-{{ clave }}" name="motivo" rows="2" maxlength="500" required></textarea>
+    <button type="submit" class="btn {% if borrar %}btn-outline-danger{% else %}btn-outline-primary{% endif %}">{{ titulo }}</button>
+  </form>
+</details>

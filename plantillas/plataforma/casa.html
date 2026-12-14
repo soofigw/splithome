@@ -1,0 +1,46 @@
+{% extends "plataforma/base.html" %}
+{% block panel %}
+<header class="pagina-cabecera resumen-cabecera">
+  <div><p class="subtitulo">Administración de casas</p><h1>{{ casa.nombre }}</h1><p class="text-body-secondary mb-0">{{ casa.slug }} · {{ casa.get_estado_display }}</p></div>
+  <a class="btn btn-outline-primary" href="{% url 'plataforma:casas' %}">Volver a casas</a>
+</header>
+<div class="resumen-grid">
+  <section class="panel"><header class="panel-titulo"><h2>Información general</h2></header>
+    <p>{{ casa.descripcion|default:"Esta casa aún no tiene descripción." }}</p>
+    <dl class="mb-0"><dt>Integrantes activos</dt><dd>{{ integrantes }}</dd><dt>Registro</dt><dd>{{ casa.creada_en|date:"d/m/Y H:i" }}</dd></dl>
+  </section>
+  <section class="panel"><header class="panel-titulo"><h2>Moderación</h2></header>
+    {% for accion in acciones %}
+      {% url 'plataforma:accion_casa' casa.pk accion as destino %}
+      {% include "plataforma/accion.html" with titulo=accion|capfirst clave=accion %}
+    {% empty %}<p class="estado-vacio mb-0">El estado actual no permite cambiar la moderación.</p>{% endfor %}
+  </section>
+</div>
+<section class="panel mb-3">
+  <header class="panel-titulo"><h2>Cierre de la casa</h2></header>
+  {% if pendiente %}
+    <p><strong>Solicitud pendiente</strong> de {{ pendiente.solicitada_por.email }} · {{ pendiente.solicitada_en|date:"d/m/Y H:i" }}</p>
+    <p>{{ pendiente.motivo }}</p>
+    {% url 'plataforma:resolver_cierre' casa.pk pendiente.pk 'archivar' as archivar %}
+    {% url 'plataforma:resolver_cierre' casa.pk pendiente.pk 'eliminar' as eliminar_url %}
+    {% url 'plataforma:resolver_cierre' casa.pk pendiente.pk 'rechazar_cierre' as rechazar_url %}
+    {% include "plataforma/accion.html" with destino=rechazar_url titulo="Rechazar solicitud" clave="rechazar-cierre" %}
+  {% else %}
+    {% url 'plataforma:accion_casa' casa.pk 'archivar' as archivar %}
+    {% url 'plataforma:accion_casa' casa.pk 'eliminar' as eliminar_url %}
+  {% endif %}
+  {% if puede_cerrar %}
+    <p class="text-body-secondary">Archivar conserva los datos y comprobantes en modo de solo lectura.</p>
+    {% include "plataforma/accion.html" with destino=archivar titulo="Aprobar cierre y archivar" clave="archivar" %}
+    {% if eliminar %}{% include "plataforma/accion.html" with destino=eliminar_url titulo="Eliminar casa vacía" clave="eliminar" borrar=True %}{% endif %}
+  {% endif %}
+  {% for solicitud in cierres %}
+    {% if solicitud.resuelta_en %}
+      <p class="mb-2"><strong>{{ solicitud.get_estado_display }}</strong> · {{ solicitud.resuelta_en|date:"d/m/Y H:i" }} · {{ solicitud.resuelta_por.email }}<br>{{ solicitud.resolucion }}</p>
+    {% endif %}
+  {% endfor %}
+</section>
+<section class="panel"><header class="panel-titulo"><h2>Auditoría de la casa</h2></header>
+  {% include "plataforma/actividad.html" with entradas=historial %}
+</section>
+{% endblock %}

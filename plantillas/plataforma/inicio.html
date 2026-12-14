@@ -1,0 +1,30 @@
+{% extends "plataforma/base.html" %}
+{% block panel %}
+<header class="pagina-cabecera resumen-cabecera">
+  <div><p class="subtitulo">SplitHome</p><h1>Administración de plataforma</h1><p class="text-body-secondary mb-0">Revisa las casas, las solicitudes y las cuentas de la plataforma.</p></div>
+  <a class="btn btn-primary" href="{% url 'plataforma:casas' %}">Gestionar casas</a>
+</header>
+<div class="indicadores">
+  <article class="indicador indicador-principal"><span class="indicador-icono">{% include "componentes/icono.html" with nombre="home" %}</span><div><p>Casas activas</p><strong>{{ totales.aprobada }}</strong></div></article>
+  <article class="indicador"><span class="indicador-icono">{% include "componentes/icono.html" with nombre="clock" %}</span><div><p>Casas pendientes</p><strong>{{ totales.pendiente }}</strong></div></article>
+  <article class="indicador"><span class="indicador-icono">{% include "componentes/icono.html" with nombre="lock" %}</span><div><p>Suspendidas</p><strong>{{ totales.suspendida }}</strong></div></article>
+  <article class="indicador"><span class="indicador-icono">{% include "componentes/icono.html" with nombre="receipt" %}</span><div><p>Archivadas</p><strong>{{ totales.archivada }}</strong></div></article>
+</div>
+<div class="resumen-grid">
+  <section class="panel"><header class="panel-titulo"><div><h2>Aprobaciones pendientes</h2><p>{{ totales.pendiente }} solicitudes</p></div><a href="{% url 'plataforma:casas' %}?estado=pendiente">Ver todas</a></header>
+    <ul class="actividad-lista">
+      {% for casa in pendientes %}<li><span class="actividad-icono">{% include "componentes/icono.html" with nombre="home" %}</span><div><a href="{% url 'plataforma:casa' casa.pk %}">{{ casa.nombre }}</a><small>{{ casa.creada_en|date:"d/m/Y" }}</small></div></li>
+      {% empty %}<li class="estado-vacio">No hay casas pendientes de aprobación.</li>{% endfor %}
+    </ul>
+  </section>
+  <section class="panel"><header class="panel-titulo"><div><h2>Otras tareas</h2><p>Gestión de la plataforma</p></div></header>
+    <ul class="actividad-lista">
+      <li><span class="actividad-icono">{% include "componentes/icono.html" with nombre="clock" %}</span><div><a href="{% url 'plataforma:cierres' %}">Solicitudes de cierre</a></div><strong>{{ cierres }}</strong></li>
+      <li><span class="actividad-icono">{% include "componentes/icono.html" with nombre="users" %}</span><div><a href="{% url 'plataforma:usuarios' %}">Usuarios registrados</a></div><strong>{{ usuarios }}</strong></li>
+    </ul>
+  </section>
+</div>
+<section class="panel"><header class="panel-titulo"><h2>Actividad administrativa</h2></header>
+  {% include "plataforma/actividad.html" with entradas=actividad %}
+</section>
+{% endblock %}

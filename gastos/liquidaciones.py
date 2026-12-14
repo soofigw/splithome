@@ -8,6 +8,7 @@ from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from organizaciones.models import Organizacion
 
 from .avisos import avisar_liquidacion_confirmada
 from .models import EventoStripe, Liquidacion
@@ -190,12 +191,14 @@ def _confirmar_liquidacion(liquidacion):
 
 @transaction.atomic
 def _aplicar_evento(liquidacion, evento, sesion):
-    casa = bloquear_organizacion(liquidacion.organizacion_id)
+    casa = Organizacion.objects.select_for_update().get(pk=liquidacion.organizacion_id)
     liquidacion = Liquidacion.objects.get(organizacion=casa, pk=liquidacion.pk)
     if EventoStripe.objects.filter(identificador=evento["id"]).exists():
         return
     _validar_sesion(liquidacion, sesion)
     if liquidacion.estado in Liquidacion.ESTADOS_ABIERTOS:
+        if casa.estado != Organizacion.Estado.APROBADA:
+            raise StripeNoDisponible("La liquidación abierta requiere una casa activa.")
         nuevo = _estado_confirmado_por_stripe(liquidacion, sesion, evento["type"])
         if nuevo == Estado.CONFIRMADA:
             _confirmar_liquidacion(liquidacion)

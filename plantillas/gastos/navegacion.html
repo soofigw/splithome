@@ -12,6 +12,7 @@
       <a href="{% url 'organizaciones:integrantes' organizacion.slug %}" {% if vista == 'integrantes' or vista == 'invitar' %}aria-current="page"{% endif %}>{% include "componentes/icono.html" with nombre="users" %} Integrantes</a>
       {% if membresia_actual.rol == 'administrador' %}
         <a href="{% url 'gastos:categorias' organizacion.slug %}" {% if vista == 'categorias' or vista == 'categoria_nueva' or vista == 'categoria_editar' %}aria-current="page"{% endif %}>{% include "componentes/icono.html" with nombre="tag" %} Categorías</a>
+        <a href="{% url 'organizaciones:configuracion' organizacion.slug %}"{% if vista == 'configuracion' %} aria-current="page"{% endif %}>{% include "componentes/icono.html" with nombre="lock" %} Configuración</a>
       {% endif %}
     </nav>
   {% endwith %}

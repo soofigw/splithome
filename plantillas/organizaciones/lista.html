@@ -15,7 +15,7 @@
           </div>
           <h2 class="h5 text-break">{{ membresia.organizacion.nombre }}</h2>
           <p class="text-body-secondary">{{ membresia.get_rol_display }}</p>
-          {% if membresia.organizacion.estado == "aprobada" %}
+          {% if membresia.organizacion.estado == "aprobada" or membresia.organizacion.estado == "archivada" %}
             <div class="selector-casa-acciones mt-auto"><a class="btn btn-outline-primary" href="{% url 'organizaciones:detalle' membresia.organizacion.slug %}">Abrir casa {% include "componentes/icono.html" with nombre="arrow" %}</a></div>
           {% endif %}
         </article>

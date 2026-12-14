@@ -1,0 +1,22 @@
+{% extends "plataforma/base.html" %}
+{% block panel %}
+<header class="pagina-cabecera"><div><p class="subtitulo">Plataforma</p><h1>Solicitudes de cierre</h1><p class="text-body-secondary mb-0">Consulta las solicitudes y las resoluciones conservadas en la auditoría.</p></div></header>
+<form method="get" class="panel periodo-form">
+  <div><label class="form-label" for="estado-cierre">Estado</label><select class="form-select" id="estado-cierre" name="estado"><option value="">Todos</option>{% for valor, etiqueta in estados %}<option value="{{ valor }}"{% if filtro_estado == valor %} selected{% endif %}>{{ etiqueta }}</option>{% endfor %}</select></div>
+  <button class="btn btn-primary" type="submit">Filtrar</button>
+</form>
+<section class="panel">
+  <ul class="actividad-lista">
+    {% for solicitud in cierres %}
+      <li><div>
+        {% if solicitud.organizacion_id %}<a href="{% url 'plataforma:casa' solicitud.organizacion_id %}">{{ solicitud.casa_nombre }}</a>
+        {% else %}<strong class="text-wrap">{{ solicitud.casa_nombre }} · Casa eliminada</strong>{% endif %}
+        <small>{{ solicitud.solicitada_por.email }} · {{ solicitud.solicitada_en|date:"d/m/Y H:i" }}</small>
+        <p class="mb-1">{{ solicitud.motivo }}</p>
+        {% if solicitud.resuelta_en %}<small>{{ solicitud.resuelta_por.email }} · {{ solicitud.resuelta_en|date:"d/m/Y H:i" }} · {{ solicitud.resolucion }}</small>{% endif %}
+      </div><span class="badge estado">{{ solicitud.get_estado_display }}</span></li>
+    {% empty %}<li class="estado-vacio">No hay solicitudes en este estado.</li>{% endfor %}
+  </ul>
+</section>
+{% include "plataforma/paginacion.html" %}
+{% endblock %}

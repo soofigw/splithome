@@ -39,10 +39,33 @@ estar disponible allí y el webhook público del sandbox debe funcionar.
 | `marianafl@gmail.test` · Mariana Flores | Sin membresía | Miembro |
 | `sofiagtzh20@gmail.com` · Administración de plataforma | Sin membresía necesaria | Sin membresía necesaria |
 
-Para administrar la plataforma local, abre `/admin/` e inicia sesión con el
-nombre de usuario Django `sofia` y su contraseña actual. Ahí puedes aprobar
-casas y administrar usuarios. Si `ADMIN_URL` tiene otro valor, usa esa ruta.
-La cuenta de Sofía Gutiérrez administra Depa 304 desde el menú de la casa.
+Para administrar la plataforma, entra desde `/cuentas/login/` con
+`sofiagtzh20@gmail.com`. El inicio de sesión habitual abre `/plataforma/`, y
+el menú del panel incluye Django Admin. La cuenta `soofigw@gmail.com` usa
+**Configuración** dentro de las casas donde tiene el rol de administradora.
+
+### Demostración de aprobación y cierre
+
+1. Con una cuenta normal registra una casa de práctica en `/casas/nueva/`.
+   Quedará pendiente. En otra sesión, abre **Plataforma → Aprobar casas**,
+   entra al detalle de la solicitud y usa **Aprobar** con un motivo. El estado
+   pasa a Aprobada y aparece quién hizo el cambio en **Auditoría de la casa**.
+2. Con la administradora de la casa de práctica, entra a **Configuración**.
+   Muestra nombre, descripción, integrantes y transferencia. Indica el motivo
+   y pulsa **Solicitar cierre**. Muestra el estado **Pendiente**. Puedes ensayar
+   la cancelación con su motivo y presentar otra solicitud cuando corresponda.
+3. Con la cuenta global, abre **Plataforma → Cierres**, elige la solicitud
+   y usa **Aprobar cierre y archivar**. En la sesión de casa, abre el resumen y
+   muestra el aviso de solo lectura. Si hay un checkout abierto, saldos no
+   liquidados, gastos sin resolver o invitaciones vigentes, el cierre se bloquea.
+4. Si quieres demostrar la eliminación física, usa otra casa de práctica
+   con una sola membresía administrativa, sin invitaciones, categorías ni
+   operaciones financieras. En el panel, escribe el slug exacto al usar
+   **Eliminar casa vacía**. La resolución se conserva en **Cierres** al elegir
+   **Todos**, aunque la URL original de la casa devuelva 404.
+
+CasaTec puede servir para el recorrido de archivo si cumple las reglas de
+cierre. Usa una casa de práctica para ensayar cambios antes de grabar.
 
 ### Reconciliar la cuenta de Sofía
 

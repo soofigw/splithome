@@ -11,7 +11,7 @@
     </div>
     <div class="d-flex flex-wrap gap-2">
       <a class="btn btn-outline-primary" href="{% url 'gastos:saldos' organizacion.slug %}">Ver saldos</a>
-      <a class="btn btn-primary" href="{% url 'gastos:nuevo' organizacion.slug %}">{% include "componentes/icono.html" with nombre="add" %} Nuevo gasto</a>
+      {% if not casa_archivada %}<a class="btn btn-primary" href="{% url 'gastos:nuevo' organizacion.slug %}">{% include "componentes/icono.html" with nombre="add" %} Nuevo gasto</a>{% endif %}
     </div>
   </header>
 

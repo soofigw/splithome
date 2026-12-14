@@ -1,0 +1,17 @@
+{% extends "plataforma/base.html" %}
+{% block panel %}
+<header class="pagina-cabecera"><div><p class="subtitulo">Plataforma</p><h1>Casas</h1><p class="text-body-secondary mb-0">Busca una casa o revisa las solicitudes de aprobación.</p></div></header>
+<form method="get" class="panel periodo-form">
+  <div><label class="form-label" for="buscar-casa">Buscar por nombre</label><input class="form-control mw-100" id="buscar-casa" name="q" value="{{ busqueda }}" maxlength="100"></div>
+  <div><label class="form-label" for="estado-casa">Estado</label><select class="form-select" id="estado-casa" name="estado"><option value="">Todos</option>{% for valor, etiqueta in estados %}<option value="{{ valor }}"{% if filtro_estado == valor %} selected{% endif %}>{{ etiqueta }}</option>{% endfor %}</select></div>
+  <button class="btn btn-primary" type="submit">Filtrar</button>
+</form>
+<section class="panel" aria-label="Listado de casas">
+  <ul class="actividad-lista">
+    {% for casa in casas %}
+      <li><span class="actividad-icono">{% include "componentes/icono.html" with nombre="home" %}</span><div><a href="{% url 'plataforma:casa' casa.pk %}">{{ casa.nombre }}</a><small>{{ casa.slug }} · {{ casa.integrantes }} integrantes</small></div><span class="badge estado {% if casa.estado == 'aprobada' %}estado-aprobado{% elif casa.estado == 'pendiente' %}estado-revision{% endif %} text-wrap">{{ casa.get_estado_display }}</span></li>
+    {% empty %}<li class="estado-vacio">Ninguna casa coincide con los filtros.</li>{% endfor %}
+  </ul>
+</section>
+{% include "plataforma/paginacion.html" %}
+{% endblock %}

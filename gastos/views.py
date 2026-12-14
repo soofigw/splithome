@@ -120,8 +120,8 @@ class VistaDetalleGasto(VistaDeCasa, TemplateView):
             pk=kwargs["pk"],
         )
         return super().get_context_data(
-            gasto=gasto, editar=puede_editar(gasto, self.membresia),
-            acciones=acciones_disponibles(gasto, self.membresia),
+            gasto=gasto, editar=not self.casa_archivada and puede_editar(gasto, self.membresia),
+            acciones=[] if self.casa_archivada else acciones_disponibles(gasto, self.membresia),
             repartos=gasto.repartos.select_related("participante__usuario").order_by("participante_id"),
             historial=gasto.historial.select_related("actor__usuario"),
             **kwargs,
@@ -131,6 +131,7 @@ class VistaDetalleGasto(VistaDeCasa, TemplateView):
 class VistaFormularioGasto(VistaDeCasa, FormView):
     template_name = "gastos/formulario.html"
     form_class = FormularioGasto
+    solo_casa_activa = True
 
     def post(self, request, *args, **kwargs):
         if "pk" not in kwargs:
@@ -221,7 +222,7 @@ class VistaLiquidaciones(VistaDeCasa, TemplateView):
     template_name = "gastos/liquidaciones.html"
 
     def get_context_data(self, **kwargs):
-        opciones = list(opciones_de_pago(self.organizacion))
+        opciones = [] if self.casa_archivada else list(opciones_de_pago(self.organizacion))
         liquidaciones = Liquidacion.objects.filter(organizacion=self.organizacion).select_related(
             "deudor__usuario", "acreedor__usuario"
         ).order_by("-creada_en", "pk")
@@ -313,6 +314,7 @@ class VistaSalir(VistaDeCasa, FormView):
     template_name = "gastos/salir.html"
 
     form_class = Form
+    solo_casa_activa = True
 
     def form_valid(self, form):
         try:
@@ -336,6 +338,7 @@ class VistaCategorias(VistaDeCasa, ListView):
 class VistaFormularioCategoria(VistaDeCasa, FormView):
     template_name = "gastos/categoria_formulario.html"
     form_class = FormularioCategoria
+    solo_casa_activa = True
 
     def get_initial(self):
         self.categoria = None

@@ -1,8 +1,8 @@
 from django.contrib import admin
+from django.core.exceptions import ValidationError
 
-from paginas.indicadores import invalidar_total_casas
-
-from .models import Invitacion, Membresia, Organizacion
+from .gestion import moderar_casa
+from .models import AccionAdministrativa, Invitacion, Membresia, Organizacion, SolicitudCierre
 
 
 class AdministracionSoloLectura(admin.ModelAdmin):
@@ -30,11 +30,14 @@ class OrganizacionAdmin(AdministracionSoloLectura):
 
     @admin.action(permissions=["aprobar"], description="Aprobar organizaciones seleccionadas")
     def aprobar_organizaciones(self, request, queryset):
-        cantidad = queryset.filter(estado=Organizacion.Estado.PENDIENTE).update(
-            estado=Organizacion.Estado.APROBADA
-        )
-        if cantidad:
-            invalidar_total_casas(queryset.db)
+        cantidad = 0
+        for casa_id in queryset.filter(estado=Organizacion.Estado.PENDIENTE).values_list("pk", flat=True):
+            try:
+                moderar_casa(request.user, casa_id, "aprobar", "Aprobación desde Django Admin.")
+            except ValidationError as error:
+                self.message_user(request, error.messages[0], level="warning")
+            else:
+                cantidad += 1
         self.message_user(request, f"Organizaciones aprobadas: {cantidad}.")
 
 
@@ -53,3 +56,8 @@ class InvitacionAdmin(AdministracionSoloLectura):
     list_filter = ["rol", "aceptada_en"]
     search_fields = ["correo", "organizacion__nombre"]
     exclude = ["hash_token"]
+
+
+@admin.register(SolicitudCierre, AccionAdministrativa)
+class AuditoriaAdmin(AdministracionSoloLectura):
+    search_fields = ["casa_nombre", "casa_id_original"]

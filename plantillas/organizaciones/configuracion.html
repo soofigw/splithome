@@ -1,0 +1,64 @@
+{% extends "gastos/base.html" %}
+{% load crispy_forms_tags %}
+{% block titulo %}Configuración · {{ organizacion.nombre }} · SplitHome{% endblock %}
+{% block contenido_casa %}
+<header class="pagina-cabecera resumen-cabecera">
+  <div><p class="subtitulo">{{ organizacion.nombre }}</p><h1>Configuración</h1><p class="text-body-secondary mb-0">Datos generales y administración de la casa.</p></div>
+  <a class="btn btn-primary" href="{% url 'organizaciones:integrantes' organizacion.slug %}">Ver integrantes</a>
+</header>
+<div class="resumen-grid">
+  <section class="panel"><header class="panel-titulo"><h2>Datos generales</h2></header>
+    <p>Identificador <strong>{{ organizacion.slug }}</strong> · {{ organizacion.get_estado_display }}</p>
+    {% if casa_archivada %}<p>{{ organizacion.descripcion|default:"Sin descripción." }}</p>
+    {% else %}
+      <form method="post">{% csrf_token %}{{ datos|crispy }}<button class="btn btn-primary" name="accion" value="guardar">Guardar cambios</button></form>
+    {% endif %}
+  </section>
+  {% if not casa_archivada %}
+  <section class="panel"><header class="panel-titulo"><h2>Transferir administración</h2></header>
+    <p class="text-body-secondary">La persona seleccionada podrá administrar la casa. Tu rol pasará a miembro.</p>
+    {% if integrantes %}
+    <form method="post">
+      {% csrf_token %}<label class="form-label" for="destino">Nueva persona administradora</label>
+      <select class="form-select mb-3" name="destino" id="destino" required>
+        <option value="">Selecciona un integrante activo</option>
+        {% for miembro in integrantes %}<option value="{{ miembro.pk }}">{{ miembro.usuario.email }}</option>{% endfor %}
+      </select>
+      <button class="btn btn-outline-primary" name="accion" value="transferir">Confirmar transferencia</button>
+    </form>
+    {% else %}<p class="estado-vacio">Agrega a otro integrante activo para transferir la administración.</p>{% endif %}
+  </section>
+  {% endif %}
+</div>
+<section class="panel">
+  <header class="panel-titulo"><h2>Solicitud de cierre</h2></header>
+  {% if not casa_archivada %}
+    <p class="text-body-secondary">Los saldos deben estar en cero y las operaciones pendientes deben quedar resueltas antes de solicitar el cierre.</p>
+    {% if pendiente %}
+      <p><strong>Pendiente</strong> · {{ pendiente.solicitada_en|date:"d/m/Y H:i" }}<br>{{ pendiente.motivo }}</p>
+      <form method="post" class="formulario">
+        {% csrf_token %}<input type="hidden" name="solicitud" value="{{ pendiente.pk }}">
+        <label class="form-label" for="motivo-cancelar">Motivo de cancelación</label>
+        <textarea class="form-control mb-2" id="motivo-cancelar" name="motivo" rows="2" maxlength="500" required></textarea>
+        <button class="btn btn-outline-primary" name="accion" value="cancelar">Cancelar solicitud</button>
+      </form>
+    {% else %}
+      <form method="post" class="formulario">
+        {% csrf_token %}<label class="form-label" for="motivo-solicitud">Motivo del cierre</label>
+        <textarea class="form-control mb-2" id="motivo-solicitud" name="motivo" rows="2" maxlength="500" required></textarea>
+        <button class="btn btn-outline-primary" name="accion" value="solicitar">Solicitar cierre</button>
+      </form>
+    {% endif %}
+  {% endif %}
+  {% if cierres %}
+  <ul class="actividad-lista mt-3">
+    {% for solicitud in cierres %}<li><div>
+      <span class="badge estado">{{ solicitud.get_estado_display }}</span>
+      <small>{{ solicitud.solicitada_por.email }} · {{ solicitud.solicitada_en|date:"d/m/Y H:i" }}</small>
+      <p class="mb-0">{{ solicitud.motivo }}</p>
+      {% if solicitud.resuelta_en %}<small>{{ solicitud.resuelta_por.email }} · {{ solicitud.resuelta_en|date:"d/m/Y H:i" }} · {{ solicitud.resolucion }}</small>{% endif %}
+    </div></li>{% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endblock %}

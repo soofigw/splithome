@@ -194,6 +194,7 @@ AUTH_USER_MODEL = "cuentas.UsuarioPersonalizado"
 
 LOGIN_URL = "account_login"
 LOGIN_REDIRECT_URL = "inicio"
+ACCOUNT_ADAPTER = "cuentas.adaptador.AdaptadorCuenta"
 LOGOUT_REDIRECT_URL = "inicio"
 
 # django-allauth

@@ -1,0 +1,24 @@
+{% extends "_base.html" %}
+{% block titulo %}Administración de plataforma · SplitHome{% endblock %}
+{% block contenido %}
+<div class="casa-layout">
+  <aside class="casa-sidebar">
+    <div class="casa-chip">
+      <span class="avatar">{% include "componentes/icono.html" with nombre="lock" %}</span>
+      <strong>Plataforma</strong>
+    </div>
+    <nav class="casa-nav" aria-label="Administración de plataforma">
+      {% with vista=request.resolver_match.url_name %}
+      <a href="{% url 'plataforma:inicio' %}"{% if vista == "inicio" %} aria-current="page"{% endif %}>{% include "componentes/icono.html" with nombre="dashboard" %} Resumen</a>
+      <a href="{% url 'plataforma:casas' %}"{% if vista == "casas" or vista == "casa" %} aria-current="page"{% endif %}>{% include "componentes/icono.html" with nombre="home" %} Casas</a>
+      <a href="{% url 'plataforma:cierres' %}"{% if vista == "cierres" %} aria-current="page"{% endif %}>{% include "componentes/icono.html" with nombre="clock" %} Cierres</a>
+      <a href="{% url 'plataforma:usuarios' %}"{% if vista == "usuarios" %} aria-current="page"{% endif %}>{% include "componentes/icono.html" with nombre="users" %} Usuarios</a>
+      {% endwith %}
+      <a href="{% url 'admin:index' %}">{% include "componentes/icono.html" with nombre="lock" %} Django Admin</a>
+    </nav>
+  </aside>
+  <div class="casa-contenido">
+    {% block panel %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

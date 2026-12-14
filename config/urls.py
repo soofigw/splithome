@@ -9,6 +9,7 @@ urlpatterns = [
     path("stripe/webhook/", webhook_stripe, name="webhook_stripe"),
     path(settings.ADMIN_URL, admin.site.urls),
     path("cuentas/", include("allauth.urls")),
+    path("plataforma/", include("organizaciones.urls_plataforma")),
     path("o/<slug:slug>/", include("gastos.urls")),
     path("", include("organizaciones.urls")),
     path("", include("paginas.urls")),

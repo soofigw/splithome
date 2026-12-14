@@ -40,7 +40,7 @@ def bloquear_organizacion(organizacion_id):
 
 def bloquear_casa(membresia):
     casa = bloquear_organizacion(membresia.organizacion_id)
-    actor = get_object_or_404(casa.membresias, pk=membresia.pk, activa=True)
+    actor = get_object_or_404(casa.membresias, pk=membresia.pk, activa=True, usuario__is_active=True)
     return casa, actor
 
 
