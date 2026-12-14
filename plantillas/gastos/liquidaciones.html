@@ -4,78 +4,29 @@
 {% block scripts %}{{ block.super }}<script src="{% static 'js/liquidaciones.js' %}" defer></script>{% endblock %}
 {% block contenido_casa %}
   <header class="pagina-cabecera"><div><p class="subtitulo">Cuentas de la casa</p><h1>Liquidaciones</h1><p class="text-body-secondary mb-0">Modo de prueba. Los pagos actualizan los saldos de la demostración y no transfieren fondos reales entre integrantes.</p></div></header>
-  {% if liquidacion_abierta %}
-    {% with abierta=liquidacion_abierta %}
-      <section class="card rounded-4 p-3 mb-4 liquidacion-abierta">
-        <h2 class="h5">Liquidación abierta · {% include "gastos/estado_liquidacion.html" with pago=abierta %}</h2>
-        <dl class="d-flex flex-wrap gap-3 mb-2">
-          <div><dt>Paga</dt><dd class="mb-0">{% include "gastos/persona_liquidacion.html" with usuario=abierta.deudor.usuario only %}</dd></div>
-          <div><dt>Recibe</dt><dd class="mb-0">{% include "gastos/persona_liquidacion.html" with usuario=abierta.acreedor.usuario only %}</dd></div>
-          <div><dt>Importe reservado</dt><dd class="mb-0">{{ abierta.importe_centavos|mxn }} MXN · {{ abierta.get_metodo_display }}</dd></div>
-        </dl>
-        {% if abierta.metodo == 'manual' %}
-          <p>El ajuste de prueba se aplica cuando lo confirma quien figura como acreedor.</p>
-          <div class="d-flex gap-2 flex-wrap">
-            {% if membresia_actual.pk == abierta.acreedor_id %}
-              <form method="post" action="{% url 'gastos:resolver_ajuste' organizacion.slug abierta.pk 'confirmar' %}">
-                {% csrf_token %}<button type="submit" class="btn btn-primary">Confirmar ajuste de prueba</button>
-              </form>
-            {% endif %}
-            {% if membresia_actual.pk == abierta.acreedor_id or membresia_actual.pk == abierta.deudor_id %}
-              <form method="post" action="{% url 'gastos:resolver_ajuste' organizacion.slug abierta.pk 'cancelar' %}">
-                {% csrf_token %}<button type="submit" class="btn btn-outline-secondary">Cancelar ajuste</button>
-              </form>
-            {% endif %}
-          </div>
-        {% elif abierta.estado == 'pendiente' %}
-          {% if abierta.metodo == 'oxxo' %}
-            <p>Hay una liquidación pendiente con referencia OXXO. La reserva se mantiene hasta que Stripe confirme el pago o la pérdida de vigencia de la referencia.</p>
-          {% else %}
-            <p>Hay una liquidación pendiente. La reserva se mantiene hasta verificar el resultado en Stripe.</p>
-          {% endif %}
-          {% if membresia_actual.pk == abierta.deudor_id %}
-            <form method="post" action="{% url 'gastos:continuar_pago' organizacion.slug abierta.pk %}">
-              {% csrf_token %}<button type="submit" class="btn btn-outline-primary">Consultar estado en Stripe</button>
-            </form>
-          {% endif %}
-        {% else %}
-          <p>Hay una liquidación pendiente. Si tu tarjeta fue rechazada, puedes reintentar en el mismo Checkout mientras siga abierto.</p>
-          {% if membresia_actual.pk == abierta.deudor_id %}
-            <form method="post" action="{% url 'gastos:continuar_pago' organizacion.slug abierta.pk %}">
-              {% csrf_token %}<button type="submit" class="btn btn-outline-primary">Continuar o reintentar Checkout</button>
-            </form>
-            {% if propuesta_abierta %}
-              <details class="mt-3">
-                <summary class="fw-semibold">Cambiar importe o método de pago</summary>
-                <form class="formulario mt-2" method="post" action="{% url 'gastos:cerrar_checkout' organizacion.slug abierta.pk 'cambiar' %}">
-                  {% csrf_token %}
-                  {% include "gastos/importe_liquidacion.html" with pago=propuesta_abierta inicial=abierta.importe_centavos only %}
-                  <label class="form-label mt-2">
-                    Método de pago
-                    <select class="form-select" name="metodo">
-                      <option value="card"{% if abierta.metodo == 'card' %} selected{% endif %}>Tarjeta</option>
-                      <option value="oxxo"{% if abierta.metodo == 'oxxo' %} selected{% endif %}>OXXO ($10.00 a $10,000.00 MXN)</option>
-                    </select>
-                  </label>
-                  <p class="small text-body-secondary">Stripe debe cerrar la sesión anterior antes de abrir otra. Una referencia OXXO ya generada conserva su reserva.</p>
-                  <button type="submit" class="btn btn-primary">Cerrar Checkout anterior y abrir otro</button>
-                </form>
-              </details>
-            {% endif %}
-            <details class="mt-3">
-              <summary class="fw-semibold">Cancelar liquidación</summary>
-              <form class="mt-2" method="post" action="{% url 'gastos:cerrar_checkout' organizacion.slug abierta.pk 'cancelar' %}">
-                {% csrf_token %}
-                <p class="small">Si Stripe confirma que la sesión se cerró sin cobro, el enlace dejará de funcionar y volverás a poder elegir un pago. Si ya hubo un cobro, actualizaremos el saldo.</p>
-                <button type="submit" class="btn btn-outline-danger">Confirmar cancelación</button>
-              </form>
-            </details>
-          {% endif %}
-        {% endif %}
-      </section>
-    {% endwith %}
+  <dl class="resumen-liquidaciones mb-4" aria-label="Tus importes">
+    <div class="panel">
+      <dt>{% if saldo_personal < 0 %}Deuda vigente{% else %}Saldo vigente{% endif %}</dt>
+      <dd class="dinero mb-0 {% if saldo_personal < 0 %}saldo-deuda{% elif saldo_personal > 0 %}saldo-favor{% endif %}">{{ saldo_personal|mxn_signo }} MXN</dd>
+    </div>
+    <div class="panel">
+      <dt>Importe reservado</dt>
+      <dd class="dinero importe-reservado mb-0">{{ reservado|mxn }} MXN</dd>
+    </div>
+    <div class="panel">
+      <dt>{% if saldo_personal > 0 %}Disponible para recibir{% else %}Disponible para nuevos pagos{% endif %}</dt>
+      <dd class="dinero saldo-favor mb-0">{{ disponible|mxn }} MXN</dd>
+    </div>
+  </dl>
+  {% if abiertas %}
+    <h2 class="pagina-titulo-secundario" id="liquidaciones-abiertas">Liquidaciones abiertas</h2>
+    <section class="liquidaciones-abiertas mb-4" aria-labelledby="liquidaciones-abiertas">
+      {% for ficha in abiertas %}
+        {% include "gastos/liquidacion_abierta.html" with abierta=ficha.pago reemplazo=ficha.reemplazo %}
+      {% endfor %}
+    </section>
   {% endif %}
-  <h2 class="pagina-titulo-secundario" id="liquidaciones-propuestas">Propuesta de liquidación</h2>
+  <h2 class="pagina-titulo-secundario" id="liquidaciones-propuestas">Propuestas disponibles de liquidación</h2>
   <section class="pagos-propuestos mb-4" aria-labelledby="liquidaciones-propuestas">
     {% for opcion in opciones %}
       {% with pago=opcion.pago %}
@@ -86,7 +37,7 @@
             <div><small>Recibe</small>{% include "gastos/persona_liquidacion.html" with usuario=pago.acreedor.usuario only %}</div>
             <div class="pago-propuesto-importe"><small>Importe propuesto · MXN</small><strong class="dinero">{{ pago.importe_centavos|mxn }}</strong></div>
           </div>
-          {% if membresia_actual.pk == pago.deudor.pk and not liquidacion_abierta %}
+          {% if membresia_actual.pk == pago.deudor.pk %}
             <div class="pago-propuesto-accion">
           {% if 'manual' in opcion.metodos %}
             <form method="post" action="{% url 'gastos:iniciar_pago' organizacion.slug %}">
@@ -110,13 +61,11 @@
             <small class="text-body-secondary">Stripe de prueba aún no está configurado.</small>
           {% endif %}
             </div>
-          {% elif membresia_actual.pk == pago.deudor.pk and liquidacion_abierta %}
-            <p class="text-body-secondary small mt-3 mb-0">Hay una liquidación abierta en esta casa. Podrás iniciar otro pago cuando se resuelva.</p>
           {% endif %}
         </article>
       {% endwith %}
     {% empty %}
-      <div class="panel">{% include "componentes/estado_vacio.html" with icono="check" titulo="Todos los saldos están en cero." only %}</div>
+      <div class="panel">{% include "componentes/estado_vacio.html" with icono="check" titulo="No hay propuestas disponibles." only %}</div>
     {% endfor %}
   </section>
   <h2 class="pagina-titulo-secundario" id="liquidaciones-historial">Historial</h2>

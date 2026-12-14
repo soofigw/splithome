@@ -110,14 +110,10 @@ class PruebasDepa304(TestCase):
         self.assertEqual(set(pagos), {"roomie-valeria", "roomie-diego"})
         self.assertTrue(all(opcion.pago.acreedor.pk == self.miembro("sofia").pk for opcion in pagos.values()))
         tarjeta = reservar_pago(self.miembro("valeria"), pagos["roomie-valeria"].token, "card")
-        with self.assertRaisesMessage(ValidationError, "Ya hay una liquidación abierta"):
-            reservar_pago(self.miembro("diego"), pagos["roomie-diego"].token, "oxxo")
-        # Estado simulado de la prueba. Esta operación vive únicamente en test_postgres.
-        Liquidacion.objects.filter(pk=tarjeta.pk).update(estado="confirmada")
-        pendiente, = opciones_de_pago(self.depa)
-        oxxo = reservar_pago(self.miembro("diego"), pendiente.token, "oxxo")
+        oxxo = reservar_pago(self.miembro("diego"), pagos["roomie-diego"].token, "oxxo")
         self.assertEqual(oxxo.organizacion_id, tarjeta.organizacion_id)
         self.assertEqual(oxxo.metodo, "oxxo")
+        self.assertFalse(list(opciones_de_pago(self.depa)))
 
     def test_una_operacion_abierta_impide_reescribir_el_escenario(self):
         Liquidacion.objects.create(

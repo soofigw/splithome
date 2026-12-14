@@ -7,7 +7,7 @@ from django.db.models.functions import TruncMonth
 from django.utils import timezone
 
 from .models import Gasto, Liquidacion, Reparto
-from .saldos import membresias_con_saldo, proponer_liquidaciones, total_por_membresia
+from .saldos import membresias_con_capacidad, proponer_liquidaciones, total_por_membresia
 
 
 MESES = (
@@ -93,7 +93,7 @@ def resumen_de_casa(casa, membresia, filtro):
         for valor in [totales_mensuales.get(indice, 0)]
     ]
 
-    miembros = list(membresias_con_saldo(casa).annotate(
+    miembros = list(membresias_con_capacidad(casa).annotate(
         pagado=total_por_membresia(aprobados, "pagador"),
         asignado=total_por_membresia(Reparto.objects.filter(gasto__in=aprobados), "participante"),
     ))
@@ -119,5 +119,5 @@ def resumen_de_casa(casa, membresia, filtro):
             organizacion=casa, estado__in=Liquidacion.ESTADOS_ABIERTOS
         ).count(),
         "recientes": gastos.select_related("categoria", "pagador__usuario")[:5],
-        "propuestas": proponer_liquidaciones(miembros),
+        "propuestas": proponer_liquidaciones(miembros, descontar_reservas=True),
     }

@@ -82,14 +82,18 @@ reglas de cierre y publicación segura en OCI. Django Admin conserva su acción 
   está disponible cuando ningún gasto la referencia, incluidos los anulados.
   El borrado y el alta de gastos usan el mismo bloqueo por casa.
 - Un integrante puede salir con saldo cero, sin gastos pendientes que le afecten y sin
-  una liquidación abierta en la casa. La casa debe conservar una persona administradora
+  liquidaciones abiertas en las que participe. La casa debe conservar una persona administradora
   con membresía activa y cuenta habilitada.
 - Cada propuesta admite el pago total o un abono personalizado. El servidor vuelve a
   calcular el máximo vigente y valida el importe en centavos. El saldo cambia por
   el importe confirmado y la siguiente propuesta refleja el saldo restante.
-- Hay una liquidación abierta por casa. Solo quien paga puede reanudar, cambiar o
-  cancelar su Checkout. Para cambiarlo, primero debe cerrarse la sesión anterior.
-  Una referencia OXXO vigente o una respuesta incierta de Stripe conservan la reserva.
+- Pueden coexistir varias liquidaciones. Cada reserva resta capacidad por pagar al
+  deudor y por recibir al acreedor. Los saldos vigentes usan gastos aprobados y
+  liquidaciones confirmadas. Los cambios de gastos aprobados se permiten mientras
+  sigan cubriendo todas las reservas existentes.
+- Solo quien paga puede reanudar, cambiar o cancelar su Checkout. El cambio requiere
+  confirmar el cierre sin cobro de esa sesión y validar la capacidad otra vez.
+  Una referencia OXXO vigente o una respuesta incierta de Stripe conservan su reserva.
 - El webhook firmado consulta el resultado vigente en Stripe y evita confirmar
   un pago dos veces. **Consultar estado en Stripe** también puede conciliar un
   cobro confirmado directamente por Stripe. La URL de retorno solo muestra el estado local.
@@ -179,24 +183,28 @@ así que una propuesta superior al máximo de OXXO se puede pagar por partes.
 [Límites de tarjeta en Stripe](https://docs.stripe.com/currencies#minimum-and-maximum-charge-amounts)
 · [Límites y resolución de OXXO](https://docs.stripe.com/payments/oxxo#payment-support).
 
-El refinamiento visual y la eliminación de categorías no agregan migraciones.
-Las instalaciones que aún no tienen los pagos parciales deben aplicar
-`gastos.0005_liquidacion_cancelada` al actualizar. Esa migración amplía los
-estados permitidos y conserva las reservas existentes. Si una reserva antigua perdió su identificador
-local, verifica la sesión en Stripe y vincúlala con `recuperar_checkout` antes de
-intentar cancelarla. Conserva su historial. Una vez que haya liquidaciones en
-estado **Cancelada**, revertir la migración requeriría resolver primero la
-incompatibilidad de ese estado con la restricción anterior.
+La migración `gastos.0006_reservas_individuales` retira el índice único parcial
+que limitaba las liquidaciones abiertas por casa. Conserva los registros y
+referencias Stripe. El regreso a `0005` exige que ninguna casa tenga más de
+una liquidación abierta. Consulta el
+[procedimiento para actualizar y revertir en OCI](deploy/OCI.md#actualizar-liquidaciones-simultáneas).
+
+Cada formulario incluye un UUID firmado que se convierte en el identificador de
+la liquidación. Un reenvío del mismo formulario recupera esa operación aunque
+ya haya terminado. Para iniciar otro abono del mismo importe, vuelve a abrir
+**Liquidaciones** y usa la propuesta actualizada. La reserva y la validación de
+capacidad se escriben bajo el bloqueo de la casa. Stripe responde fuera de ese
+bloqueo y SplitHome vuelve a validar antes de aplicar el resultado.
 
 ## Pruebas
 
-La suite incluye **196 pruebas** con PostgreSQL y una base de pruebas separada.
+La suite incluye **206 pruebas** con PostgreSQL y una base de pruebas separada.
 Cubre roles, permisos por objeto, aislamiento, repartos, estados, saldos, Webhook
 simulado, archivos, filtros, exportación, caché e idempotencia concurrente. Los
 presupuestos de consultas incluyen el panel, gastos, integrantes, saldos,
 liquidaciones, categorías, exportación y listados de administración. **Mis casas**
 usa cuatro consultas con membresías, incluida una carga por lotes de avatares.
-El dashboard mantiene nueve en los escenarios medidos. Las pruebas
+El dashboard mantiene nueve y el listado de liquidaciones siete en los escenarios medidos. Las pruebas
 automatizadas de Stripe no generan cargos.
 Las regresiones de Checkout incluyen pagos parciales y completos, límites,
 cancelaciones, cambios de método, reservas antiguas y confirmaciones concurrentes.

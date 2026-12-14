@@ -209,17 +209,18 @@ El ajuste manual histórico cancelado conserva el estado Fallida y no abona.
 3. **Tarjeta rechazada.** Con Valeria, en **Liquidaciones**, elige
    **Tarjeta** en su propuesta de **$4,859.62**. En Stripe Test Mode usa
    `4000 0000 0000 0002`, una fecha futura y CVC ficticio. El saldo no cambia.
-4. **Tarjeta aprobada.** Vuelve a SplitHome y pulsa **Continuar o reintentar
-   Checkout**. En la misma sesión usa `4242 4242 4242 4242` con fecha
-   futura y CVC ficticio. En el historial debe aparecer **Confirmada**
-   después de `checkout.session.completed`. Al actualizar **Saldos**,
-   Valeria queda en cero y queda una propuesta de Diego a Sofía por $869.95.
-5. **OXXO pendiente.** Antes de confirmar la tarjeta, Diego verá que hay una
-   liquidación abierta y no podrá iniciar otro Checkout. Una vez confirmada,
-   entra con Diego en **Liquidaciones** de la misma casa y pulsa **OXXO**.
+4. **OXXO pendiente.** Con el Checkout de Valeria aún abierto, entra con Diego
+   en **Liquidaciones** de la misma casa y pulsa **OXXO** en su propuesta.
    En el sandbox usa `pendiente@example.com` para generar y descargar el
-   cupón. Al volver a SplitHome, muestra **Pendiente** y la deuda intacta.
+   cupón. Al volver a SplitHome, muestra **Pendiente**, la deuda intacta y el
+   importe reservado.
    No uses el cupón en una tienda.
+5. **Tarjeta aprobada.** Con la referencia OXXO pendiente, vuelve a SplitHome
+   con Valeria y pulsa **Continuar o reintentar Checkout**. En la misma sesión
+   usa `4242 4242 4242 4242` con fecha futura y CVC ficticio. En el historial
+   debe aparecer **Confirmada** después de `checkout.session.completed`. Al
+   actualizar **Saldos**, Valeria queda en cero y la reserva de Diego sigue abierta
+   hasta que Stripe confirme su resultado.
 6. **OXXO confirmado.** El sandbox normalmente simula el pago en unos minutos.
    Después de `checkout.session.async_payment_succeeded`, actualiza el
    historial y muestra que Sofía, Valeria y Diego están en cero. Verifica los
@@ -248,9 +249,11 @@ de ensayo.
 3. **Cancelación.** Vuelve de un Checkout abierto sin pagar y pulsa **Cancelar
    liquidación → Confirmar cancelación**. Tras verificarse en Stripe, debe
    desaparecer la reserva y reaparecer la propuesta. El saldo no cambia.
-4. **Referencia vigente.** Genera el cupón OXXO de prueba. El panel muestra
-   **Pendiente** y permite **Consultar estado en Stripe**. Otra persona no puede
-   iniciar un Checkout en la casa mientras Stripe no confirme el resultado.
+4. **Referencia vigente y pagos simultáneos.** Genera un cupón OXXO por una
+   parte de la deuda. El panel muestra **Pendiente**, permite **Consultar
+   estado en Stripe** y resta el cupón de **Disponible para nuevos pagos**.
+   Abre un abono con tarjeta desde la propuesta actualizada. Si el receptor
+   todavía tiene capacidad de cobro, otra persona también puede abonar.
 
 Los saldos y los pagos confirmados se conservan. Para repetir el video después
 de pagar ambos, registra gastos nuevos en la casa o usa una base local separada

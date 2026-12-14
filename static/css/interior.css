@@ -278,6 +278,16 @@
   }
 }
 .pagos-propuestos { display: grid; gap: .75rem; }
+.resumen-liquidaciones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .75rem;
+}
+.resumen-liquidaciones dt { color: var(--suave); font-size: .82rem; }
+.resumen-liquidaciones dd { font-size: clamp(1.12rem, 2.35vw, 1.55rem); font-weight: 750; overflow-wrap: anywhere; }
+.interior-premium .importe-reservado { color: #865010; }
+.liquidaciones-abiertas { display: grid; gap: .75rem; }
+.liquidacion-abierta dd .persona { min-width: 0; }
 .pago-propuesto-cabecera { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, auto); align-items: center; gap: .55rem .75rem; }
 .pago-propuesto-cabecera > div { min-width: 0; }
 .pago-propuesto-cabecera > div > small { display: block; font-size: .72rem; font-weight: 690; color: var(--suave); margin-bottom: .22rem; }

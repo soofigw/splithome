@@ -39,7 +39,7 @@ class PruebasDashboard(BaseGastos):
         miembros = {m.pk: (m.pagado, m.asignado) for m in indicador["por_integrante"]}
         self.assertEqual(miembros[self.m_admin.pk], (300, 100))
         self.assertEqual(miembros[self.m_miembro.pk], (0, 100))
-        self.assertEqual(sum(p.importe_centavos for p in indicador["propuestas"]), 600)
+        self.assertEqual(sum(p.importe_centavos for p in indicador["propuestas"]), 500)
         self.assertContains(respuesta, "Borrador visible")
         self.assertNotContains(respuesta, "Privado de otra casa")
         anual = self.client.get(self.url_resumen(), {"anio": 2026})

@@ -226,3 +226,119 @@ El comando requiere la cuenta verificada `demo-admin@splithome.test` de
 `seed_demo`. Agrega su membresía de lectura y uso normal en Casa Magnolia con el rol
 **Miembro**. Las cuentas, gastos y liquidaciones de Demo Tarjeta y Demo OXXO se
 conservan. Una segunda ejecución conserva las ediciones hechas a los escenarios Roomies.
+
+## Actualizar liquidaciones simultáneas
+
+La migración `gastos.0006_reservas_individuales` quita la restricción de una
+reserva por casa. La actualización conserva las liquidaciones existentes, incluidos
+los cupones pendientes y los Checkout reservados. Durante la ventana, Stripe
+puede terminar una sesión que ya estaba abierta. Conserva las referencias y
+revisa la entrega de webhooks después de levantar el servicio.
+
+### Preparar la imagen
+
+Desde el Mac, sobre el commit que se quiera publicar y con el árbol limpio:
+
+```bash
+test -z "$(git status --porcelain)" || { echo "Hay cambios sin publicar"; exit 1; }
+revision="$(git rev-parse HEAD)"
+docker buildx build --platform linux/amd64 --load -f Dockerfile.prod \
+  --build-arg "VCS_REF=$revision" -t splithome-web:reservas .
+docker image inspect splithome-web:reservas \
+  --format '{{.Os}}/{{.Architecture}} {{ index .Config.Labels "org.opencontainers.image.revision" }}'
+docker image save --platform linux/amd64 splithome-web:reservas | gzip > /tmp/splithome-reservas-amd64.tar.gz
+scp /tmp/splithome-reservas-amd64.tar.gz rocky@129.80.136.208:/srv/splithome/
+```
+
+### Respaldar y migrar
+
+En una sesión Bash de OCI, conserva `.env`, Nginx, el webhook y los mismos
+volúmenes. Ejecuta el respaldo con `web` detenido para que las filas y los
+comprobantes correspondan al mismo punto.
+
+```bash
+sudo -i
+cd /srv/splithome
+set -euo pipefail
+umask 077
+dc() { docker compose -p splithome -f compose.prod.yaml "$@"; }
+dc config --quiet
+CID="$(dc ps -q web)"
+test -n "$CID"
+ACTUAL="$(docker inspect --format '{{.Config.Image}}' "$CID")"
+case "$ACTUAL" in *@*|sha256:*) echo "La imagen actual debe tener una etiqueta"; exit 1 ;; esac
+SELLO="$(date -u +%Y%m%d%H%M%S)"
+ANTERIOR="splithome-web:antes-reservas-$SELLO"
+NUEVA="splithome-web:reservas"
+docker tag "$(docker inspect --format '{{.Image}}' "$CID")" "$ANTERIOR"
+docker load -i /srv/splithome/splithome-reservas-amd64.tar.gz
+test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$NUEVA")" = linux/amd64
+
+mkdir -p resguardos
+B="$(mktemp -d "/srv/splithome/resguardos/reservas-$SELLO.XXXXXX")"
+install -m 600 .env "$B/env.previo"
+install -m 600 compose.prod.yaml "$B/compose.prod.yaml"
+printf '%s\n' "$ACTUAL" "$ANTERIOR" > "$B/imagenes.txt"
+printf 'Respaldo: %s\n' "$B"
+
+dc stop web
+dc exec -T db pg_dump -U postgres -Fc postgres > "$B/postgres.dump"
+dc exec -T db pg_restore --list < "$B/postgres.dump" > "$B/postgres.lista"
+docker run --rm --network none --volumes-from "$CID":ro --entrypoint tar "$ANTERIOR" \
+  -C /code/archivos_privados -czf - . > "$B/tickets.tar.gz"
+docker run --rm --network none --volumes-from "$CID":ro --entrypoint tar "$ANTERIOR" \
+  -C /code/media -czf - . > "$B/media.tar.gz"
+tar -tzf "$B/tickets.tar.gz" >/dev/null
+tar -tzf "$B/media.tar.gz" >/dev/null
+(cd "$B" && sha256sum postgres.dump tickets.tar.gz media.tar.gz > SHA256SUMS)
+
+candidata() { SPLITHOME_IMAGE="$NUEVA" dc run --rm --no-deps -T web python manage.py "$@"; }
+candidata check --deploy --fail-level WARNING
+candidata migrate --plan
+candidata migrate --noinput
+candidata migrate --check
+docker tag "$NUEVA" "$ACTUAL"
+dc up -d --no-deps --no-build --force-recreate web
+dc exec -T web python manage.py showmigrations gastos
+curl -fsS -o /dev/null https://splithome.22130870.fs2.jcarlos19.com/
+```
+
+Verifica que `0006_reservas_individuales` esté aplicada. Abre **Liquidaciones**
+y comprueba que las reservas históricas mantienen el mismo UUID, importe y
+estado, salvo pagos cuyo resultado se haya confirmado durante la ventana. Revisa
+en el sandbox si Stripe quedó pendiente de entregar algún webhook y reenvía el
+evento correspondiente si hace falta. Pide a quienes tengan formularios abiertos
+que recarguen la pantalla antes de iniciar otro abono.
+
+### Recuperación y reversión
+
+Si la migración falla, revisa `showmigrations gastos` con la imagen candidata
+antes de levantar una versión. PostgreSQL aplica la eliminación de la
+restricción de forma atómica. Si `0006` no se aplicó, puedes iniciar la imagen
+anterior con el mismo esquema. Si `0006` se aplicó, comprueba que cada casa
+tenga a lo sumo una reserva abierta antes de restaurar el esquema antiguo.
+
+En la misma sesión Bash, con `ANTERIOR`, `ACTUAL`, `NUEVA` y `dc` definidos:
+
+```bash
+dc stop web
+MULTIPLES="$(dc exec -T db psql -XAt -U postgres -d postgres -v ON_ERROR_STOP=1 -c "
+  SELECT count(*) FROM (
+    SELECT organizacion_id FROM gastos_liquidacion
+    WHERE estado IN ('reservada', 'pendiente')
+    GROUP BY organizacion_id HAVING count(*) > 1
+  ) AS casas;")"
+test "$MULTIPLES" = 0 || { echo "Esquema anterior incompatible. Conserva la versión nueva."; exit 1; }
+candidata migrate gastos 0005_liquidacion_cancelada --noinput
+docker tag "$ANTERIOR" "$ACTUAL"
+dc up -d --no-deps --no-build --force-recreate web
+dc exec -T web python manage.py migrate --check
+```
+
+Si hay varias reservas en una casa, vuelve a iniciar la versión nueva. Espera
+su resolución por Stripe o cancela solo los Checkout que la aplicación pueda
+cerrar con seguridad. Después podrás repetir la comprobación. Para verificar el
+dump sin tocar producción, sigue la
+[restauración a una base separada](PLATAFORMA.md#recuperación).
+Antes de considerar restaurar un punto anterior tras actividad de Stripe,
+reconcilia los eventos posteriores al respaldo y conserva la base actual.

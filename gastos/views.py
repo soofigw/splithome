@@ -27,7 +27,7 @@ from .liquidaciones import (
     abrir_checkout, cerrar_checkout, opciones_de_pago, procesar_evento, reservar_pago, resolver_ajuste,
 )
 from .models import Categoria, Gasto, Liquidacion
-from .saldos import membresias_con_saldo
+from .saldos import PagoPropuesto, capacidad_de_pago, membresias_con_capacidad, membresias_con_saldo
 from .servicios import (
     acciones_disponibles, cambiar_estado, eliminar_categoria, guardar_categoria, guardar_gasto, puede_editar,
     salir_de_casa,
@@ -229,19 +229,30 @@ class VistaLiquidaciones(VistaDeCasa, TemplateView):
     template_name = "gastos/liquidaciones.html"
 
     def get_context_data(self, **kwargs):
-        opciones = [] if self.casa_archivada else list(opciones_de_pago(self.organizacion))
+        miembros = {m.pk: m for m in membresias_con_capacidad(self.organizacion)}
+        actual = miembros[self.membresia.pk]
+        opciones = [] if self.casa_archivada else list(opciones_de_pago(self.organizacion, miembros.values()))
+        disponible = sum(
+            opcion.pago.importe_centavos for opcion in opciones
+            if actual.pk in (opcion.pago.deudor.pk, opcion.pago.acreedor.pk)
+        )
         liquidaciones = Liquidacion.objects.filter(organizacion=self.organizacion).select_related(
             "deudor__usuario", "acreedor__usuario"
         ).order_by("-creada_en", "pk")
-        abierta = liquidaciones.filter(estado__in=Liquidacion.ESTADOS_ABIERTOS).first()
-        propuesta_abierta = next((
-            opcion.pago for opcion in opciones if abierta
-            and opcion.pago.deudor.pk == abierta.deudor_id
-            and opcion.pago.acreedor.pk == abierta.acreedor_id
-        ), None)
+        abiertas = []
+        for pago in liquidaciones.filter(estado__in=Liquidacion.ESTADOS_ABIERTOS):
+            reemplazo = None
+            if pago.deudor_id == actual.pk and pago.estado == Liquidacion.Estado.RESERVADA:
+                acreedor = miembros[pago.acreedor_id]
+                maximo = capacidad_de_pago(actual, acreedor, liberar=pago.importe_centavos)
+                if maximo:
+                    reemplazo = PagoPropuesto(actual, acreedor, maximo)
+            abiertas.append({"pago": pago, "reemplazo": reemplazo})
         return super().get_context_data(
             pagos=[opcion.pago for opcion in opciones], opciones=opciones,
-            liquidacion_abierta=abierta, propuesta_abierta=propuesta_abierta,
+            abiertas=abiertas, saldo_personal=actual.saldo,
+            reservado=actual.reservado_saliente + actual.reservado_entrante,
+            disponible=disponible,
             historial=Paginator(liquidaciones, 20).get_page(self.request.GET.get("page")),
             stripe_disponible=stripe_habilitado(),
             **kwargs,
@@ -258,7 +269,9 @@ class VistaIniciarPago(VistaDeCasa, View):
         except (ValidationError, StripeNoDisponible) as error:
             messages.error(request, error.messages[0] if isinstance(error, ValidationError) else str(error))
         else:
-            if liquidacion.metodo == Liquidacion.Metodo.MANUAL:
+            if liquidacion.estado not in Liquidacion.ESTADOS_ABIERTOS:
+                messages.info(request, "Esta solicitud ya se procesó. Consulta su estado en el historial.")
+            elif liquidacion.metodo == Liquidacion.Metodo.MANUAL:
                 messages.success(request, "Ajuste de prueba solicitado. La otra persona debe confirmarlo.")
             else:
                 return _ir_a_checkout(request, self.membresia, liquidacion.pk)

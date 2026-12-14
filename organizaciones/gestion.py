@@ -1,11 +1,12 @@
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from gastos.models import Categoria, Gasto, Liquidacion
-from gastos.saldos import membresias_con_saldo
+from gastos.saldos import membresias_con_saldo, reservas_vigentes
 from gastos.servicios import bloquear_casa
 
 from .models import MEMBRESIA_HABILITADA, AccionAdministrativa, Membresia, Organizacion, SolicitudCierre
@@ -48,7 +49,7 @@ def _admin_casa(membresia):
 
 
 def _validar_sin_pagos(casa):
-    if Liquidacion.objects.filter(organizacion=casa, estado__in=Liquidacion.ESTADOS_ABIERTOS).exists():
+    if reservas_vigentes(casa).exists():
         raise ValidationError("La casa tiene una liquidación abierta. Espera a que termine.")
 
 
@@ -213,7 +214,8 @@ def gestionar_cuenta(actor, cuenta_id, activa, motivo):
                 raise ValidationError("Transfiere la administración de sus casas antes de desactivar la cuenta.")
             if membresias_con_saldo(casa).filter(usuario=cuenta).exclude(saldo=0).exists():
                 raise ValidationError("Liquida el saldo de la cuenta antes de desactivarla.")
-            _validar_sin_pagos(casa)
+            if reservas_vigentes(casa).filter(Q(deudor__usuario=cuenta) | Q(acreedor__usuario=cuenta)).exists():
+                raise ValidationError("La cuenta tiene una liquidación abierta. Espera a que termine.")
     cuenta.is_active = activa
     cuenta.save(update_fields=["is_active"])
     _auditar(actor, "activar_cuenta" if activa else "desactivar_cuenta", motivo, cuenta=cuenta)

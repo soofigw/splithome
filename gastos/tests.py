@@ -11,7 +11,7 @@ from uuid import UUID
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import IntegrityError, connections, transaction
+from django.db import connections
 from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from django.urls import reverse
 from PIL import Image
@@ -24,7 +24,7 @@ from .archivos import MAX_BYTES, preparar_ticket
 from .models import Categoria, Gasto, Liquidacion
 from .repartos import calcular_reparto
 from .saldos import membresias_con_saldo, proponer_liquidaciones
-from .servicios import cambiar_estado, guardar_gasto
+from .servicios import cambiar_estado, guardar_gasto, salir_de_casa
 
 
 def png():
@@ -411,25 +411,46 @@ class PruebasFlujoYSaldos(BaseGastos):
         self.assertEqual(self.saldos()[self.m_miembro.pk], saldo_anterior)
         self.assertEqual(historico.repartos.get().participante_id, self.m_miembro.pk)
 
-    def test_pendiente_no_afecta_saldos_y_bloquea_aprobacion_y_salida(self):
-        gasto = self.crear_gasto()
+    def test_pendiente_no_afecta_saldos_y_bloquea_aprobacion_incompatible_y_salida_del_pagador(self):
+        self.aprobar(self.crear_gasto(importe_centavos=300, participantes=[(self.m_miembro.pk, None)]))
+        gasto = self.crear_gasto(
+            pagador_id=self.m_miembro.pk, importe_centavos=250, participantes=[(self.m_admin.pk, None)],
+        )
         cambiar_estado(self.m_admin, gasto.pk, "enviar", "")
         Liquidacion.objects.create(
             organizacion=self.casa, deudor=self.m_miembro, acreedor=self.m_admin,
             importe_centavos=100, estado=Liquidacion.Estado.PENDIENTE,
         )
-        self.assertEqual(set(self.saldos().values()), {0})
+        self.assertEqual(self.saldos(), {self.m_admin.pk: 300, self.m_miembro.pk: -300, self.m_tercero.pk: 0})
         with self.assertRaisesMessage(ValidationError, "liquidación pendiente"):
             cambiar_estado(self.m_admin, gasto.pk, "aprobar", "")
         self.client.force_login(self.miembro)
         self.assertContains(self.client.post(self.url("salir")), "liquidación pendiente")
         self.assertContains(self.client.get(self.url("liquidaciones")), "liquidación pendiente")
-        with self.assertRaises(IntegrityError), transaction.atomic():
-            Liquidacion.objects.create(
-                organizacion=self.casa, deudor=self.m_tercero, acreedor=self.m_admin,
-                importe_centavos=99,
-            )
-        self.assertEqual(self.crear_gasto().estado, "borrador")
+        self.assertEqual(self.crear_gasto(participantes=[(self.m_miembro.pk, None)]).estado, "borrador")
+        salir_de_casa(self.m_tercero)
+        self.m_tercero.refresh_from_db()
+        self.assertFalse(self.m_tercero.activa)
+        gasto.refresh_from_db()
+        self.assertEqual(gasto.estado, "revision")
+
+    def test_correccion_y_anulacion_protegen_la_reserva_sin_impedir_gastos_compatibles(self):
+        gasto = self.aprobar(self.crear_gasto(importe_centavos=1700, participantes=[(self.m_miembro.pk, None)]))
+        Liquidacion.objects.create(
+            organizacion=self.casa, deudor=self.m_miembro, acreedor=self.m_admin,
+            importe_centavos=1200, estado=Liquidacion.Estado.RESERVADA,
+        )
+        datos = self.valores(importe_centavos=1100, participantes=[(self.m_miembro.pk, None)])
+        with self.assertRaisesMessage(ValidationError, "liquidación pendiente"):
+            guardar_gasto(self.m_admin, gasto_id=gasto.pk, comentario="Corrige", **datos)
+        with self.assertRaisesMessage(ValidationError, "liquidación pendiente"):
+            cambiar_estado(self.m_admin, gasto.pk, "anular", "Importe duplicado")
+        gasto.refresh_from_db()
+        self.assertEqual((gasto.importe_centavos, gasto.repartos.get().importe_centavos), (1700, 1700))
+        aumento = self.aprobar(self.crear_gasto(importe_centavos=500, participantes=[(self.m_miembro.pk, None)]))
+        self.assertEqual(self.saldos()[self.m_miembro.pk], -2200)
+        cambiar_estado(self.m_admin, aumento.pk, "anular", "Importe duplicado")
+        self.assertEqual(self.saldos()[self.m_miembro.pk], -1700)
 
     def test_saldos_y_propuesta_en_interfaz(self):
         self.aprobar(self.crear_gasto(importe_centavos=300))

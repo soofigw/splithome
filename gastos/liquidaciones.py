@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass
 from datetime import timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -13,7 +13,7 @@ from organizaciones.models import Organizacion
 
 from .avisos import avisar_liquidacion_confirmada
 from .models import EventoStripe, Liquidacion
-from .saldos import PagoPropuesto, membresias_con_saldo, proponer_liquidaciones
+from .saldos import PagoPropuesto, capacidad_de_pago, membresias_con_capacidad, proponer_liquidaciones
 from .servicios import bloquear_casa, bloquear_organizacion
 from .stripe_checkout import (
     APP_STRIPE, EVENTOS_STRIPE, VIGENCIA_CHECKOUT, StripeDatosInvalidos, StripeNoDisponible,
@@ -27,7 +27,7 @@ Metodo = Liquidacion.Metodo
 MINIMO_STRIPE = 1000
 MAXIMO_TARJETA = 99_999_999
 MAXIMO_OXXO = 1_000_000
-FIRMA_PROPUESTA = "gastos.propuesta-liquidacion.v1"
+FIRMA_PROPUESTA = "gastos.propuesta-liquidacion.v2"
 
 
 @dataclass(frozen=True)
@@ -47,9 +47,11 @@ def metodos_para_importe(importe):
     return ()
 
 
-def opciones_de_pago(casa):
-    for pago in proponer_liquidaciones(list(membresias_con_saldo(casa))):
-        datos = [str(casa.pk), str(pago.deudor.pk), str(pago.acreedor.pk), pago.importe_centavos]
+def opciones_de_pago(casa, miembros=None):
+    if miembros is None:
+        miembros = list(membresias_con_capacidad(casa))
+    for pago in proponer_liquidaciones(miembros, descontar_reservas=True):
+        datos = [str(casa.pk), str(pago.deudor.pk), str(pago.acreedor.pk), pago.importe_centavos, str(uuid4())]
         yield OpcionPago(
             pago, signing.dumps(datos, salt=FIRMA_PROPUESTA), metodos_para_importe(pago.importe_centavos)
         )
@@ -76,19 +78,21 @@ def _importe_pago(texto, maximo, metodo):
     return importe
 
 
-def _propuesta_vigente(casa, deudor_id, acreedor_id):
-    return next((
-        pago.importe_centavos for pago in proponer_liquidaciones(list(membresias_con_saldo(casa)))
-        if pago.deudor.pk == deudor_id and pago.acreedor.pk == acreedor_id
-    ), None)
+def _participantes_del_pago(casa, deudor_id, acreedor_id):
+    miembros = membresias_con_capacidad(casa).filter(pk__in=[deudor_id, acreedor_id])
+    por_id = {str(miembro.pk): miembro for miembro in miembros}
+    if len(por_id) != 2:
+        raise Http404
+    return por_id[str(deudor_id)], por_id[str(acreedor_id)]
 
 
 @transaction.atomic
 def reservar_pago(membresia, token, metodo, importe_solicitado=None):
     try:
-        casa_id, deudor_id, acreedor_id, importe = signing.loads(
+        casa_id, deudor_id, acreedor_id, maximo, solicitud_id = signing.loads(
             token, salt=FIRMA_PROPUESTA, max_age=1800
         )
+        solicitud_id = UUID(solicitud_id)
     except (signing.BadSignature, ValueError, TypeError) as error:
         raise ValidationError("La propuesta venció o no es válida. Recarga las liquidaciones.") from error
     if str(membresia.organizacion_id) != casa_id:
@@ -97,24 +101,24 @@ def reservar_pago(membresia, token, metodo, importe_solicitado=None):
         raise PermissionDenied
 
     casa, deudor = bloquear_casa(membresia)
-    acreedor = get_object_or_404(casa.membresias, pk=acreedor_id, activa=True)
-    if _propuesta_vigente(casa, deudor.pk, acreedor.pk) != importe:
-        raise ValidationError("La propuesta cambió. Revisa los saldos y el importe actual.")
-    importe = _importe_pago(importe_solicitado, importe, metodo)
-
-    abierta = Liquidacion.objects.filter(organizacion=casa, estado__in=Liquidacion.ESTADOS_ABIERTOS).first()
-    if abierta:
-        if (abierta.deudor_id, abierta.acreedor_id, abierta.importe_centavos, abierta.metodo) == (
-            deudor.pk, acreedor.pk, importe, metodo
+    importe = _importe_pago(importe_solicitado, maximo, metodo)
+    anterior = Liquidacion.objects.filter(pk=solicitud_id, organizacion=casa).first()
+    if anterior:
+        if (anterior.deudor_id, str(anterior.acreedor_id), anterior.importe_centavos, anterior.metodo) == (
+            deudor.pk, acreedor_id, importe, metodo
         ):
-            return abierta
-        raise ValidationError("Ya hay una liquidación abierta en esta casa. Espera a que se resuelva.")
+            return anterior
+        raise ValidationError("Esta solicitud ya se usó con otro importe o método. Usa las acciones de esa liquidación.")
 
-    return _crear_reserva(casa, deudor, acreedor, importe, metodo)
+    deudor, acreedor = _participantes_del_pago(casa, deudor.pk, acreedor_id)
+    if importe > capacidad_de_pago(deudor, acreedor):
+        raise ValidationError("La propuesta cambió. El importe supera el saldo disponible para este pago.")
+    return _crear_reserva(casa, deudor, acreedor, importe, metodo, solicitud_id=solicitud_id)
 
 
-def _crear_reserva(casa, deudor, acreedor, importe, metodo):
+def _crear_reserva(casa, deudor, acreedor, importe, metodo, *, solicitud_id=None):
     return Liquidacion.objects.create(
+        pk=solicitud_id or uuid4(),
         organizacion=casa, deudor=deudor, acreedor=acreedor, importe_centavos=importe, metodo=metodo,
         estado=Estado.PENDIENTE if metodo == Metodo.MANUAL else Estado.RESERVADA,
     )
@@ -216,9 +220,11 @@ def cerrar_checkout(membresia, liquidacion_id, *, cambio=None):
 
 def _validar_cambio(liquidacion, cambio):
     texto, metodo = cambio
-    maximo = _propuesta_vigente(liquidacion.organizacion, liquidacion.deudor_id, liquidacion.acreedor_id)
-    if maximo is None:
-        raise ValidationError("La propuesta cambió. Revisa los saldos de la casa.")
+    deudor, acreedor = _participantes_del_pago(
+        liquidacion.organizacion, liquidacion.deudor_id, liquidacion.acreedor_id,
+    )
+    liberar = liquidacion.importe_centavos if liquidacion.estado in Liquidacion.ESTADOS_ABIERTOS else 0
+    maximo = capacidad_de_pago(deudor, acreedor, liberar=liberar)
     if metodo not in (Metodo.TARJETA, Metodo.OXXO):
         raise ValidationError("Elige tarjeta u OXXO para cambiar el Checkout.")
     return _importe_pago(texto, maximo, metodo), metodo
@@ -236,7 +242,12 @@ def _revisar_checkout(membresia, liquidacion_id, sesion, *, cancelar=False, camb
         nuevo = Estado.CANCELADA
     _guardar_resultado_stripe(liquidacion, sesion, nuevo)
     if nuevo in (Estado.CANCELADA, Estado.EXPIRADA) and cambio is not None:
-        importe, metodo = _validar_cambio(liquidacion, cambio)
+        try:
+            importe, metodo = _validar_cambio(liquidacion, cambio)
+        except (ValidationError, StripeNoDisponible):
+            # Stripe ya cerró el Checkout anterior. No retener su reserva si
+            # otro abono consumió capacidad mientras se consultaba al proveedor.
+            return liquidacion, None
         return liquidacion, _crear_reserva(casa, actor, liquidacion.acreedor, importe, metodo)
     return liquidacion, None
 
@@ -250,6 +261,8 @@ def _estado_intencion(liquidacion, sesion):
         or pago.get("currency") != "mxn"
         or type(pago.get("amount")) is not int
         or pago["amount"] != liquidacion.importe_centavos
+        or type(pago.get("amount_received")) is not int
+        or not 0 <= pago["amount_received"] <= liquidacion.importe_centavos
         or (liquidacion.pago_stripe and liquidacion.pago_stripe != pago["id"])
     ):
         raise StripeDatosInvalidos("El PaymentIntent no coincide con la liquidación.")
@@ -281,7 +294,10 @@ def _estado_confirmado_por_stripe(liquidacion, sesion, tipo):
         return Estado.EXPIRADA
     if estado_sesion == "complete":
         if tipo == "checkout.session.async_payment_failed":
-            if liquidacion.metodo == Metodo.OXXO and estado_pago in ("requires_payment_method", "canceled"):
+            if (
+                liquidacion.metodo == Metodo.OXXO and estado_pago in ("requires_payment_method", "canceled")
+                and pago["amount_received"] == 0
+            ):
                 return Estado.FALLIDA
             raise StripeNoDisponible("El pago todavía no tiene una falla definitiva en Stripe.")
         if tipo == "checkout.session.completed" and liquidacion.metodo == Metodo.OXXO:

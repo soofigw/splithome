@@ -1,6 +1,6 @@
 {% load gastos_formatos l10n %}
 <div class="d-grid gap-2 bloque-abono" data-importe-pago data-maximo="{{ pago.importe_centavos|unlocalize }}" data-deuda="{{ pago.deuda_total|unlocalize }}">
-  <p class="small mb-0">Deuda total <strong>{{ pago.deuda_total|mxn }} MXN</strong></p>
+  <p class="small mb-0">Deuda vigente <strong>{{ pago.deuda_total|mxn }} MXN</strong></p>
   <p class="small text-body-secondary mb-0">Máximo de esta propuesta {{ pago.importe_centavos|mxn }} MXN</p>
   <label class="form-label small fw-semibold mb-0">
     Importe a pagar (MXN)
@@ -13,5 +13,5 @@
     <button type="button" class="btn btn-sm btn-outline-secondary" data-porcentaje="75">75 %</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" data-porcentaje="100">100 %</button>
   </div>
-  <p class="small text-body-secondary mb-0" hidden data-saldo>Saldo restante estimado <output aria-live="polite"></output></p>
+  <p class="small text-body-secondary mb-0" hidden data-saldo>Saldo restante estimado al confirmar este abono <output aria-live="polite"></output></p>
 </div>

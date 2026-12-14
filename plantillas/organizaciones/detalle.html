@@ -96,7 +96,15 @@
               {% endif %}
               <strong class="dinero">{{ pago.importe_centavos|mxn }}</strong>
             </li>
-          {% empty %}<li>{% include "componentes/estado_vacio.html" with icono="check" titulo="Todos los saldos están en cero" only %}</li>{% endfor %}
+          {% empty %}
+            <li>
+              {% if resumen.pendientes %}
+                {% include "componentes/estado_vacio.html" with icono="transfer" titulo="No hay propuestas disponibles" only %}
+              {% else %}
+                {% include "componentes/estado_vacio.html" with icono="check" titulo="No hay propuestas de liquidación" only %}
+              {% endif %}
+            </li>
+          {% endfor %}
         </ul>
       </section>
     </div>

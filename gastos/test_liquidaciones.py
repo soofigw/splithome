@@ -12,6 +12,7 @@ import stripe
 
 from django.contrib.auth import get_user_model
 from django.core import mail
+from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection, connections
@@ -23,6 +24,7 @@ from organizaciones.models import Membresia, Organizacion
 
 from .liquidaciones import cerrar_checkout, opciones_de_pago, procesar_evento, reservar_pago
 from .models import Categoria, EventoStripe, Gasto, Liquidacion, Reparto
+from .saldos import membresias_con_saldo
 from .servicios import cambiar_estado, guardar_gasto
 from .stripe_checkout import StripeNoDisponible, crear_sesion, expirar_sesion, metadata_liquidacion
 from .tests import BaseGastos
@@ -112,12 +114,44 @@ class PruebasCheckout(BaseGastos):
         self.assertContains(respuesta, "propuesta venció o no es válida")
         guardar_gasto(
             self.m_admin, gasto_id=gasto.pk, comentario="Corrección",
-            **self.valores(importe_centavos=4000, participantes=[(self.m_miembro.pk, None)]),
+            **self.valores(importe_centavos=1400, participantes=[(self.m_miembro.pk, None)]),
         )
         respuesta = self.iniciar(opcion)
         self.assertRedirects(respuesta, self.url("liquidaciones"), fetch_redirect_response=False)
         self.assertContains(self.client.get(self.url("liquidaciones")), "La propuesta cambió")
         self.assertFalse(Liquidacion.objects.exists())
+
+    def test_importes_y_presupuesto_de_consultas_con_varias_reservas(self):
+        self.aprobar(self.crear_gasto(importe_centavos=399550, participantes=[(self.m_miembro.pk, None)]))
+        abierta = {
+            "organizacion": self.casa, "deudor": self.m_miembro, "acreedor": self.m_admin,
+            "importe_centavos": 4500, "metodo": "oxxo", "estado": "pendiente",
+        }
+        Liquidacion.objects.create(**abierta)
+        Liquidacion.objects.create(**abierta)
+        self.client.force_login(self.miembro)
+        with self.assertNumQueries(7):
+            pantalla = self.client.get(self.url("liquidaciones"))
+        self.assertContains(pantalla, "Deuda vigente")
+        self.assertContains(pantalla, "$3,995.50")
+        self.assertContains(pantalla, "$90.00")
+        self.assertContains(pantalla, "$3,905.50")
+        self.assertContains(pantalla, "Consultar estado en Stripe", count=2)
+        self.assertContains(pantalla, 'name="metodo" value="card"')
+        self.assertEqual(self.saldos()[self.m_miembro.pk], -399550)
+
+    def test_reenvio_de_solicitud_expirada_no_crea_un_cobro_nuevo(self):
+        _, opcion = self.preparar_propuesta()
+        pago = reservar_pago(self.m_miembro, opcion.token, "card", "12.00")
+        expirado = sesion(pago, estado="expired")
+        with patch("gastos.liquidaciones.recuperar_sesion", return_value=expirado):
+            procesar_evento(evento(expirado, "expired"))
+        self.assertEqual(reservar_pago(self.m_miembro, opcion.token, "card", "12.00").pk, pago.pk)
+        with self.assertRaisesMessage(ValidationError, "Esta solicitud ya se usó"):
+            reservar_pago(self.m_miembro, opcion.token, "oxxo", "12.00")
+        self.assertEqual(Liquidacion.objects.count(), 1)
+        nuevo, = opciones_de_pago(self.casa)
+        self.assertNotEqual(reservar_pago(self.m_miembro, nuevo.token, "card", "12.00").pk, pago.pk)
 
     def test_rechazo_de_tarjeta_reintenta_checkout_original(self):
         _, opcion = self.preparar_propuesta()
@@ -238,7 +272,7 @@ class PruebasCheckout(BaseGastos):
         _, opcion = self.preparar_propuesta(3901)
         self.client.force_login(self.miembro)
         pantalla = self.client.get(self.url("liquidaciones"))
-        self.assertContains(pantalla, "Deuda total")
+        self.assertContains(pantalla, "Deuda vigente")
         self.assertContains(pantalla, "39.01")
         self.assertContains(pantalla, "25 %")
         with patch("gastos.liquidaciones.crear_sesion", side_effect=sesion):
@@ -545,6 +579,10 @@ class PruebasWebhook(BaseGastos):
         aviso = evento(fallida, "async_payment_failed")
         with patch("gastos.liquidaciones.recuperar_sesion", return_value=pendiente):
             self.assertEqual(self.entregar(aviso).status_code, 503)
+        inconsistente = sesion(liquidacion, estado="complete", pago="requires_payment_method")
+        inconsistente["payment_intent"]["amount_received"] = 100
+        with patch("gastos.liquidaciones.recuperar_sesion", return_value=inconsistente):
+            self.assertEqual(self.entregar(aviso).status_code, 503)
         self.assertFalse(EventoStripe.objects.exists())
         with patch("gastos.liquidaciones.recuperar_sesion", return_value=fallida):
             self.assertEqual(self.entregar(aviso).status_code, 200)
@@ -725,13 +763,206 @@ class PruebasPagosConcurrentes(TransactionTestCase):
             organizacion=casa, usuario=usuarios.create_user(username="deudor", email="de@example.test"),
             rol=Membresia.Rol.MIEMBRO,
         )
-        gasto = Gasto.objects.create(
+        self.gasto = Gasto.objects.create(
             organizacion=casa, categoria=Categoria.objects.create(organizacion=casa, nombre="Luz"),
             autor=self.acreedor, pagador=self.acreedor, importe_centavos=1700,
             descripcion="Luz", fecha=date(2026, 12, 9), modalidad="iguales", estado="aprobado",
         )
-        Reparto.objects.create(gasto=gasto, participante=self.deudor, importe_centavos=1700)
+        Reparto.objects.create(gasto=self.gasto, participante=self.deudor, importe_centavos=1700)
+        self.casa = casa
         self.opcion = list(opciones_de_pago(casa))[0]
+
+    def competir(self, *solicitudes):
+        barrera = Barrier(len(solicitudes))
+
+        def reservar(solicitud):
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_backend_pid()")
+                    backend, = cursor.fetchone()
+                barrera.wait(timeout=5)
+                try:
+                    pago = reservar_pago(*solicitud)
+                except ValidationError as error:
+                    return backend, error.messages[0]
+                return backend, pago.pk
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=len(solicitudes)) as ejecutor:
+            resultados = list(ejecutor.map(reservar, solicitudes))
+        self.assertEqual(len({backend for backend, _ in resultados}), len(solicitudes))
+        self.assertEqual(sum(m.saldo for m in membresias_con_saldo(self.casa)), 0)
+        return [resultado for _, resultado in resultados]
+
+    def test_abonos_compatibles_del_mismo_importe_tienen_reservas_distintas(self):
+        self.gasto.importe_centavos = 2500
+        self.gasto.save(update_fields=["importe_centavos"])
+        self.gasto.repartos.update(importe_centavos=2500)
+        primera, = opciones_de_pago(self.casa)
+        otra, = opciones_de_pago(self.casa)
+        resultados = self.competir(
+            (self.deudor, primera.token, "card", "12.00"),
+            (self.deudor, otra.token, "card", "12.00"),
+        )
+        ids = set(Liquidacion.objects.values_list("pk", flat=True))
+        self.assertEqual(set(resultados), ids)
+        self.assertEqual(len(ids), 2)
+        self.assertEqual(sum(Liquidacion.objects.values_list("importe_centavos", flat=True)), 2400)
+        residual, = opciones_de_pago(self.casa)
+        self.assertEqual((residual.pago.importe_centavos, residual.metodos), (100, (Liquidacion.Metodo.MANUAL,)))
+
+    def test_dos_solicitudes_simultaneas_no_superan_la_deuda_disponible(self):
+        otra, = opciones_de_pago(self.casa)
+        resultados = self.competir(
+            (self.deudor, self.opcion.token, "card", "12.00"),
+            (self.deudor, otra.token, "card", "12.00"),
+        )
+        pago = Liquidacion.objects.get()
+        self.assertIn(pago.pk, resultados)
+        self.assertIn("La propuesta cambió. El importe supera el saldo disponible para este pago.", resultados)
+
+    def test_dos_deudores_compiten_por_el_mismo_saldo_disponible(self):
+        deudor_extra = self.casa.membresias.create(usuario=get_user_model().objects.create_user("extra"))
+        otro_acreedor = self.casa.membresias.create(usuario=get_user_model().objects.create_user("otro-acreedor"))
+        self.gasto.pk = None
+        self.gasto.importe_centavos = 1700
+        self.gasto.save()
+        Reparto.objects.create(gasto=self.gasto, participante=deudor_extra, importe_centavos=1700)
+        antes = {o.pago.deudor.pk: o.token for o in opciones_de_pago(self.casa)}
+        # Entre la emisión de los dos formularios y el envío, una corrección
+        # redistribuye parte del crédito a otro acreedor.
+        self.gasto.pagador = otro_acreedor
+        self.gasto.importe_centavos = 1400
+        self.gasto.save(update_fields=["pagador", "importe_centavos"])
+        self.gasto.repartos.update(importe_centavos=1400)
+        ajustes = Gasto.objects.create(
+            organizacion=self.casa, categoria=self.gasto.categoria, autor=self.acreedor,
+            pagador=self.acreedor, importe_centavos=300, descripcion="Agua", fecha=self.gasto.fecha,
+            modalidad="iguales", estado="aprobado",
+        )
+        Reparto.objects.create(gasto=ajustes, participante=deudor_extra, importe_centavos=300)
+        resultados = self.competir(
+            (self.deudor, antes[self.deudor.pk], "card", "15.00"),
+            (deudor_extra, antes[deudor_extra.pk], "card", "15.00"),
+        )
+        pago = Liquidacion.objects.get()
+        self.assertEqual(pago.acreedor_id, self.acreedor.pk)
+        self.assertIn(pago.pk, resultados)
+        self.assertIn("La propuesta cambió. El importe supera el saldo disponible para este pago.", resultados)
+
+    def test_oxxo_pendiente_y_tarjeta_acumulan_solo_cuando_se_confirman(self):
+        # Aumenta la deuda para que ambos abonos superen el mínimo de Stripe.
+        self.gasto.importe_centavos = 399550
+        self.gasto.save(update_fields=["importe_centavos"])
+        self.gasto.repartos.update(importe_centavos=399550)
+        opcion, = opciones_de_pago(self.casa)
+        oxxo = reservar_pago(self.deudor, opcion.token, "oxxo", "90.00")
+        pendiente = sesion(oxxo, estado="complete", pago="requires_action")
+        with patch("gastos.liquidaciones.recuperar_sesion", return_value=pendiente):
+            procesar_evento(evento(pendiente, id_="evt_referencia"))
+        siguiente, = opciones_de_pago(self.casa)
+        self.assertEqual(siguiente.pago.importe_centavos, 390550)
+        tarjeta_id, oxxo_id = self.competir(
+            (self.deudor, siguiente.token, "card", "30.00"),
+            (self.deudor, opcion.token, "oxxo", "90.00"),
+        )
+        self.assertEqual(oxxo_id, oxxo.pk)
+        self.assertNotEqual(tarjeta_id, oxxo_id)
+        self.assertEqual(membresias_con_saldo(self.casa).get(pk=self.deudor.pk).saldo, -399550)
+        tarjeta = Liquidacion.objects.get(pk=tarjeta_id)
+        pagada = sesion(tarjeta, estado="complete", pago="succeeded", pagada=True)
+        with patch("gastos.liquidaciones.recuperar_sesion", return_value=pagada):
+            aviso = evento(pagada, id_="evt_tarjeta")
+            procesar_evento(aviso)
+            procesar_evento(aviso)
+        self.assertEqual(membresias_con_saldo(self.casa).get(pk=self.deudor.pk).saldo, -396550)
+        oxxo.refresh_from_db()
+        self.assertEqual(oxxo.estado, Liquidacion.Estado.PENDIENTE)
+        self.assertEqual(EventoStripe.objects.count(), 2)
+        self.assertEqual(sum(m.saldo for m in membresias_con_saldo(self.casa)), 0)
+
+    def test_expiracion_concurrente_libera_solo_la_reserva_anterior_si_el_reemplazo_no_cabe(self):
+        self.gasto.importe_centavos = 2500
+        self.gasto.save(update_fields=["importe_centavos"])
+        self.gasto.repartos.update(importe_centavos=2500)
+        opcion, = opciones_de_pago(self.casa)
+        anterior = reservar_pago(self.deudor, opcion.token, "card", "10.00")
+        abierta = sesion(anterior)
+        anterior.sesion_stripe = abierta["id"]
+        anterior.save(update_fields=["sesion_stripe"])
+        otro_abono, = opciones_de_pago(self.casa)
+        expirar_iniciado, abono_reservado = Event(), Event()
+        expirada = sesion(anterior, estado="expired")
+
+        def expirar(*args):
+            self.assertFalse(connection.in_atomic_block)
+            expirar_iniciado.set()
+            self.assertTrue(abono_reservado.wait(timeout=5))
+            return expirada
+
+        def cambiar():
+            try:
+                return cerrar_checkout(self.deudor, anterior.pk, cambio=("20.00", "oxxo"))
+            finally:
+                connections.close_all()
+
+        with (
+            patch("gastos.liquidaciones.recuperar_sesion", return_value=abierta),
+            patch("gastos.liquidaciones.expirar_sesion", side_effect=expirar),
+            ThreadPoolExecutor(max_workers=1) as ejecutor,
+        ):
+            resultado = ejecutor.submit(cambiar)
+            try:
+                self.assertTrue(expirar_iniciado.wait(timeout=5))
+                nuevo = reservar_pago(self.deudor, otro_abono.token, "card", "14.00")
+            finally:
+                abono_reservado.set()
+            cerrada, reemplazo = resultado.result(timeout=10)
+        self.assertIsNone(reemplazo)
+        self.assertEqual(cerrada.estado, Liquidacion.Estado.CANCELADA)
+        self.assertEqual(Liquidacion.objects.filter(estado__in=Liquidacion.ESTADOS_ABIERTOS).get().pk, nuevo.pk)
+        restante, = opciones_de_pago(self.casa)
+        self.assertEqual(restante.pago.importe_centavos, 1100)
+
+    def test_dos_reemplazos_simultaneos_de_la_misma_reserva_solo_crean_un_abono(self):
+        original = reservar_pago(self.deudor, self.opcion.token, "card")
+        abierta = sesion(original)
+        original.sesion_stripe = abierta["id"]
+        original.save(update_fields=["sesion_stripe"])
+        expirada = sesion(original, estado="expired")
+        barrera = Barrier(2)
+
+        def expirar(sesion_id):
+            self.assertEqual(sesion_id, abierta["id"])
+            self.assertFalse(connection.in_atomic_block)
+            barrera.wait(timeout=5)
+            return expirada
+
+        def cambiar():
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_backend_pid()")
+                    backend, = cursor.fetchone()
+                anterior, nueva = cerrar_checkout(self.deudor, original.pk, cambio=("12.00", "oxxo"))
+                return backend, anterior, nueva
+            finally:
+                connections.close_all()
+
+        with (
+            patch("gastos.liquidaciones.recuperar_sesion", return_value=abierta),
+            patch("gastos.liquidaciones.expirar_sesion", side_effect=expirar),
+            ThreadPoolExecutor(max_workers=2) as ejecutor,
+        ):
+            solicitudes = [ejecutor.submit(cambiar) for _ in range(2)]
+            resultados = [solicitud.result(timeout=10) for solicitud in solicitudes]
+
+        self.assertEqual(len({backend for backend, _, _ in resultados}), 2)
+        self.assertEqual({anterior.estado for _, anterior, _ in resultados}, {Liquidacion.Estado.CANCELADA})
+        reemplazo, = [nueva for _, _, nueva in resultados if nueva]
+        self.assertEqual(Liquidacion.objects.count(), 2)
+        self.assertEqual(Liquidacion.objects.get(estado=Liquidacion.Estado.RESERVADA).pk, reemplazo.pk)
+        self.assertEqual((reemplazo.metodo, reemplazo.importe_centavos), (Liquidacion.Metodo.OXXO, 1200))
 
     def test_checkout_concurrente_una_reserva_y_red_fuera_de_transaccion(self):
         from .liquidaciones import abrir_checkout
@@ -784,6 +1015,12 @@ class PruebasPagosConcurrentes(TransactionTestCase):
         self.assertEqual(liquidacion.estado, "confirmada")
 
     def test_cambio_concurrente_con_webhook_de_cobro_no_abre_un_segundo_checkout(self):
+        self.verificar_cierre_concurrente_con_confirmacion(cambio=("12.00", "oxxo"))
+
+    def test_cancelacion_concurrente_con_confirmacion_conserva_el_cobro(self):
+        self.verificar_cierre_concurrente_con_confirmacion(cambio=None)
+
+    def verificar_cierre_concurrente_con_confirmacion(self, *, cambio):
         liquidacion = reservar_pago(self.deudor, self.opcion.token, "card")
         abierta = sesion(liquidacion)
         liquidacion.sesion_stripe = abierta["id"]
@@ -804,7 +1041,7 @@ class PruebasPagosConcurrentes(TransactionTestCase):
 
         def cambiar():
             try:
-                return cerrar_checkout(self.deudor, liquidacion.pk, cambio=("12.00", "oxxo"))
+                return cerrar_checkout(self.deudor, liquidacion.pk, cambio=cambio)
             finally:
                 connections.close_all()
 
@@ -822,9 +1059,9 @@ class PruebasPagosConcurrentes(TransactionTestCase):
             patch("gastos.liquidaciones.expirar_sesion", side_effect=intentar_expirar),
             ThreadPoolExecutor(max_workers=2) as ejecutor,
         ):
-            cambio = ejecutor.submit(cambiar)
+            cierre = ejecutor.submit(cambiar)
             webhook = ejecutor.submit(confirmar)
-            anterior, nueva = cambio.result(timeout=10)
+            anterior, nueva = cierre.result(timeout=10)
             webhook.result(timeout=10)
         self.assertIsNone(nueva)
         self.assertEqual(anterior.estado, Liquidacion.Estado.CONFIRMADA)

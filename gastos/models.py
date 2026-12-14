@@ -157,10 +157,6 @@ class Liquidacion(models.Model):
         verbose_name = "liquidación"
         verbose_name_plural = "liquidaciones"
         constraints = [
-            models.UniqueConstraint(
-                fields=["organizacion"], condition=Q(estado__in=["reservada", "pendiente"]),
-                name="liquidacion_abierta_por_casa",
-            ),
             models.CheckConstraint(condition=Q(importe_centavos__gt=0), name="liquidacion_importe_positivo"),
             models.CheckConstraint(
                 condition=Q(metodo__in=["card", "oxxo", "manual"]), name="liquidacion_metodo_valido"

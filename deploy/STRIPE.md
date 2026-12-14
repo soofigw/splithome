@@ -51,9 +51,11 @@ sin una reserva propia. Para probar el flujo completo, inicia Checkout desde Spl
    ficticio. En la terminal del CLI busca `checkout.session.completed` con HTTP 200.
    Consulta el historial y comprueba el abono y el correo de confirmación.
 4. **OXXO pendiente.** Aprueba otro gasto de importe equivalente para generar una nueva
-   deuda. Abre OXXO e introduce `pendiente@example.com` en el formulario de Stripe.
+   deuda. Abre OXXO para un abono e introduce `pendiente@example.com` en el formulario de Stripe.
    Después de generar el cupón, vuelve a SplitHome. Comprueba el estado **Pendiente**
-   y el saldo intacto. En el sandbox, un correo de prueba ordinario simula el pago
+   y el saldo intacto. Comprueba que la propuesta disponible descontó el
+   importe del cupón y abre otro abono con tarjeta dentro del límite restante.
+   En el sandbox, un correo de prueba ordinario simula el pago
    después de unos tres minutos. Comprueba `checkout.session.async_payment_succeeded`
    y el saldo actualizado. Para simular falla, repite con
    `expire_immediately@example.com`. No lleves el cupón a una tienda.
@@ -79,6 +81,6 @@ vuelve a consultarla en **Liquidaciones** o reenvía su evento firmado desde el
 Dashboard al destino correspondiente. Para cancelar o cambiar un Checkout
 abandonado, SplitHome consulta la sesión, solicita su expiración si sigue abierta y
 vuelve a confirmar en Stripe si quedó cerrada sin cobro. Una reserva incierta
-sigue bloqueando cambios financieros hasta verificar su resultado. Un cupón OXXO
+sigue ocupando su parte de la deuda y del saldo por recibir hasta verificar su resultado. Un cupón OXXO
 emitido sigue pendiente aunque se cierre la página de Checkout. Su confirmación
 puede consultarse en Stripe y el webhook de falla definitiva libera la reserva.
