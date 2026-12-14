@@ -15,9 +15,10 @@ from django.urls import reverse
 
 from gastos.liquidaciones import _aplicar_evento
 from gastos.models import Categoria, EventoStripe, Gasto, Liquidacion, Reparto
+from gastos.servicios import cambiar_estado, salir_de_casa
 
-from .gestion import gestionar_cuenta, solicitar_cierre
-from .models import AccionAdministrativa, Membresia, Organizacion, SolicitudCierre
+from .gestion import gestionar_cuenta, solicitar_cierre, transferir_casa
+from .models import MEMBRESIA_HABILITADA, AccionAdministrativa, Membresia, Organizacion, SolicitudCierre
 from .permisos import GRUPO_PLATAFORMA
 
 User = get_user_model()
@@ -231,6 +232,84 @@ class PruebasPlataforma(TestCase):
         self.assertTrue(AccionAdministrativa.objects.filter(cuenta=self.miembro, accion="desactivar_cuenta").exists())
         ruta = reverse("plataforma:accion_cuenta", args=[self.miembro.pk, "activar"])
         self.assertEqual(self.client.post(ruta, {"motivo": "Cuenta recuperada"}).status_code, 302)
+
+    def test_admin_desactivado_no_cuenta_para_salida_ni_puede_recibir_transferencia(self):
+        self.membresia.rol = Membresia.Rol.ADMINISTRADOR
+        self.membresia.save(update_fields=["rol"])
+        gestionar_cuenta(self.plataforma, self.miembro.pk, False, "Segunda cuenta desactivada")
+        self.client.force_login(self.duena)
+        ruta_salida = reverse("gastos:salir", args=[self.casa.slug])
+        self.assertContains(self.client.post(ruta_salida), "al menos una persona administradora")
+        self.assertContains(
+            self.config(accion="transferir", destino=self.membresia.pk),
+            "otra persona activa", status_code=400,
+        )
+        self.admin_casa.refresh_from_db()
+        self.assertTrue(self.admin_casa.activa)
+        gestionar_cuenta(self.plataforma, self.miembro.pk, True, "Cuenta habilitada")
+        self.assertEqual(self.config(accion="transferir", destino=self.membresia.pk).status_code, 302)
+        self.assertRedirects(self.client.post(ruta_salida), reverse("organizaciones:lista"))
+        self.assertEqual(
+            self.casa.membresias.get(MEMBRESIA_HABILITADA, rol=Membresia.Rol.ADMINISTRADOR).pk,
+            self.membresia.pk,
+        )
+
+
+class PruebasCarrerasCuenta(TransactionTestCase):
+    def setUp(self):
+        self.plataforma = User.objects.create_superuser("plataforma")
+        self.casa = Organizacion.objects.create(nombre="Carrera", slug="carrera", estado=Estado.APROBADA)
+        self.origen = self.casa.membresias.create(usuario=cuenta("origen"), rol=Membresia.Rol.ADMINISTRADOR)
+        self.destino = self.casa.membresias.create(usuario=cuenta("destino"), rol=Membresia.Rol.MIEMBRO)
+
+    def ejecutar_en_paralelo(self, primera, segunda):
+        turno = Barrier(2, timeout=10)
+
+        def ejecutar(operacion):
+            try:
+                turno.wait()
+                operacion()
+            except ValidationError:
+                return False
+            finally:
+                close_old_connections()
+            return True
+
+        with ThreadPoolExecutor(max_workers=2) as ejecutor:
+            return list(ejecutor.map(ejecutar, (primera, segunda)))
+
+    def desactivar_destino(self):
+        gestionar_cuenta(self.plataforma, self.destino.usuario_id, False, "Desactivación simultánea")
+
+    def test_salida_y_desactivacion_simultaneas_conservan_un_admin_habilitado(self):
+        self.destino.rol = Membresia.Rol.ADMINISTRADOR
+        self.destino.save(update_fields=["rol"])
+        resultados = self.ejecutar_en_paralelo(lambda: salir_de_casa(self.origen), self.desactivar_destino)
+        self.assertCountEqual(resultados, [True, False])
+        self.assertEqual(self.casa.membresias.filter(MEMBRESIA_HABILITADA, rol=Membresia.Rol.ADMINISTRADOR).count(), 1)
+
+    def test_transferencia_y_desactivacion_simultaneas_conservan_un_admin_habilitado(self):
+        resultados = self.ejecutar_en_paralelo(
+            lambda: transferir_casa(self.origen, self.destino.pk), self.desactivar_destino,
+        )
+        self.assertCountEqual(resultados, [True, False])
+        self.assertEqual(self.casa.membresias.filter(MEMBRESIA_HABILITADA, rol=Membresia.Rol.ADMINISTRADOR).count(), 1)
+
+    def test_aprobacion_y_desactivacion_simultaneas_no_dejan_deuda_inaccesible(self):
+        gasto = Gasto.objects.create(
+            organizacion=self.casa, categoria=Categoria.objects.create(organizacion=self.casa, nombre="Luz"),
+            autor=self.origen, pagador=self.origen, importe_centavos=1000,
+            descripcion="Recibo", fecha=date(2026, 12, 13), modalidad=Gasto.Modalidad.IGUALES,
+            estado=Gasto.Estado.REVISION, ticket="fixture.pdf",
+        )
+        Reparto.objects.create(gasto=gasto, participante=self.destino, importe_centavos=1000)
+        aprobada, desactivada = self.ejecutar_en_paralelo(
+            lambda: cambiar_estado(self.origen, gasto.pk, "aprobar", ""), self.desactivar_destino,
+        )
+        self.assertCountEqual([aprobada, desactivada], [True, False])
+        gasto.refresh_from_db()
+        self.assertEqual(gasto.estado == Gasto.Estado.APROBADO, aprobada)
+        self.assertEqual(User.objects.get(pk=self.destino.usuario_id).is_active, aprobada)
 
 
 class PruebasCarreraCierre(TransactionTestCase):

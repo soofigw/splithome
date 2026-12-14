@@ -5,6 +5,9 @@ from django.db import models
 from django.utils import timezone
 
 
+MEMBRESIA_HABILITADA = models.Q(activa=True, usuario__is_active=True)
+
+
 class Organizacion(models.Model):
     class Estado(models.TextChoices):
         PENDIENTE = "pendiente", "Pendiente de aprobación"

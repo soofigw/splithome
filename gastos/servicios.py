@@ -6,7 +6,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 
-from organizaciones.models import Membresia, Organizacion
+from organizaciones.models import MEMBRESIA_HABILITADA, Membresia, Organizacion
 
 from .avisos import avisar_gasto_devuelto
 from .models import Categoria, CambioEstadoGasto, Gasto, Liquidacion, Reparto
@@ -40,7 +40,7 @@ def bloquear_organizacion(organizacion_id):
 
 def bloquear_casa(membresia):
     casa = bloquear_organizacion(membresia.organizacion_id)
-    actor = get_object_or_404(casa.membresias, pk=membresia.pk, activa=True, usuario__is_active=True)
+    actor = get_object_or_404(casa.membresias, MEMBRESIA_HABILITADA, pk=membresia.pk)
     return casa, actor
 
 
@@ -76,9 +76,19 @@ def _bloquear_si_hay_pago(casa):
         raise ValidationError("Hay una liquidación pendiente. Espera a que termine para modificar saldos o salir.")
 
 
-def _proteger_saldos_inactivos(casa):
-    if membresias_con_saldo(casa).filter(activa=False).exclude(saldo=0).exists():
-        raise ValidationError("El cambio dejaría un saldo pendiente a un integrante que ya salió de la casa.")
+def _saldos_inactivos(casa):
+    return dict(membresias_con_saldo(casa).exclude(MEMBRESIA_HABILITADA).values_list("pk", "saldo"))
+
+
+def _proteger_saldos_inactivos(casa, saldos_anteriores):
+    # Un saldo histórico sin cambios no debe impedir corregir otros gastos.
+    if any(
+        saldo != 0 and saldo != saldos_anteriores.get(pk, 0)
+        for pk, saldo in _saldos_inactivos(casa).items()
+    ):
+        raise ValidationError(
+            "El cambio dejaría un saldo pendiente a un integrante que ya salió de la casa o tiene su cuenta desactivada."
+        )
 
 
 def _registrar_historial(gasto, actor, anterior, comentario):
@@ -93,15 +103,13 @@ def _validar_relaciones(casa, gasto, categoria_id, pagador_id, participantes):
         raise ValidationError("Selecciona una categoría disponible en esta casa.")
 
     ids = set(participantes) | {pagador_id}
-    membresias = casa.membresias.filter(pk__in=ids)
+    elegibles = MEMBRESIA_HABILITADA
     if gasto.estado == Estado.APROBADO:
         anteriores = list(gasto.repartos.values_list("participante_id", flat=True))
-        membresias = membresias.filter(Q(activa=True) | Q(pk__in=anteriores + [gasto.pagador_id]))
-    else:
-        membresias = membresias.filter(activa=True)
-    habilitadas = set(membresias.values_list("pk", flat=True))
+        elegibles |= Q(pk__in=anteriores + [gasto.pagador_id])
+    habilitadas = set(casa.membresias.filter(elegibles, pk__in=ids).values_list("pk", flat=True))
     if not ids <= habilitadas:
-        raise ValidationError("El pagador y los participantes deben pertenecer a esta casa.")
+        raise ValidationError("El pagador y los participantes deben tener una membresía y una cuenta activas en esta casa.")
 
 
 def guardar_gasto(
@@ -129,6 +137,7 @@ def guardar_gasto(
                 _bloquear_si_hay_pago(casa)
                 if not comentario:
                     raise ValidationError("Indica el motivo de la corrección.")
+                saldos_anteriores = _saldos_inactivos(casa)
             reparto = calcular_reparto(importe_centavos, modalidad, participantes)
             _validar_relaciones(casa, gasto, categoria_id, pagador_id, [parte[0] for parte in reparto])
             gasto.descripcion = descripcion
@@ -144,7 +153,7 @@ def guardar_gasto(
                 for id_, cuota, peso in reparto
             ])
             if aprobado:
-                _proteger_saldos_inactivos(casa)
+                _proteger_saldos_inactivos(casa, saldos_anteriores)
             if not gasto_id or aprobado:
                 _registrar_historial(gasto, actor, Estado.APROBADO if aprobado else "", comentario)
             if ticket_preparado:
@@ -193,6 +202,8 @@ def cambiar_estado(membresia, gasto_id, accion, comentario):
     anterior = gasto.estado
     if Estado.APROBADO in (anterior, nuevo):
         _bloquear_si_hay_pago(casa)
+    if anterior == Estado.APROBADO:
+        saldos_anteriores = _saldos_inactivos(casa)
     if nuevo in (Estado.REVISION, Estado.APROBADO):
         repartos = list(gasto.repartos.values_list("participante_id", "importe_centavos"))
         if not repartos or sum(cuota for _, cuota in repartos) != gasto.importe_centavos or not gasto.ticket:
@@ -200,8 +211,8 @@ def cambiar_estado(membresia, gasto_id, accion, comentario):
         _validar_relaciones(casa, gasto, gasto.categoria_id, gasto.pagador_id, [id_ for id_, _ in repartos])
     gasto.estado = nuevo
     gasto.save(update_fields=["estado"])
-    if Estado.APROBADO in (anterior, nuevo):
-        _proteger_saldos_inactivos(casa)
+    if anterior == Estado.APROBADO:
+        _proteger_saldos_inactivos(casa, saldos_anteriores)
     _registrar_historial(gasto, actor, anterior, comentario)
     if nuevo == Estado.DEVUELTO:
         transaction.on_commit(lambda: avisar_gasto_devuelto(gasto, comentario), robust=True)
@@ -219,7 +230,7 @@ def salir_de_casa(membresia):
     ).exists():
         raise ValidationError("Hay gastos pendientes en los que participas. Resuélvelos antes de salir.")
     if _es_admin(actor) and not casa.membresias.filter(
-        activa=True, rol=Membresia.Rol.ADMINISTRADOR
+        MEMBRESIA_HABILITADA, rol=Membresia.Rol.ADMINISTRADOR
     ).exclude(pk=actor.pk).exists():
         raise ValidationError("La casa debe conservar al menos una persona administradora.")
     actor.activa = False

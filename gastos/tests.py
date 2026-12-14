@@ -17,6 +17,7 @@ from django.urls import reverse
 from PIL import Image
 from pypdf import PdfWriter
 
+from organizaciones.gestion import gestionar_cuenta
 from organizaciones.models import Membresia, Organizacion
 
 from .archivos import MAX_BYTES, preparar_ticket
@@ -318,6 +319,98 @@ class PruebasFlujoYSaldos(BaseGastos):
         self.assertEqual(gasto.estado, "aprobado")
         self.assertEqual(self.saldos()[self.m_miembro.pk], 0)
 
+    def test_desactivar_impide_aprobar_gastos_previos_cuando_es_pagador_o_participante(self):
+        por_reparto = self.crear_gasto(participantes=[(self.m_miembro.pk, None)])
+        por_pagador = self.crear_gasto(
+            pagador_id=self.m_miembro.pk, participantes=[(self.m_tercero.pk, None)],
+        )
+        solo_autoria = self.crear_gasto(self.m_miembro, participantes=[(self.m_tercero.pk, None)])
+        for gasto, autor in (
+            (por_reparto, self.m_admin), (por_pagador, self.m_admin), (solo_autoria, self.m_miembro),
+        ):
+            cambiar_estado(autor, gasto.pk, "enviar", "")
+        gestionar_cuenta(self.plataforma, self.miembro.pk, False, "Baja con saldo en cero")
+
+        self.client.force_login(self.admin)
+        for gasto in (por_reparto, por_pagador):
+            with self.subTest(gasto=gasto.pk):
+                historial = list(gasto.historial.all())
+                repartos = list(gasto.repartos.all())
+                respuesta = self.client.post(self.url("estado", gasto.pk, "aprobar"))
+                self.assertContains(respuesta, "cuenta activas", status_code=400)
+                gasto.refresh_from_db()
+                self.assertEqual(gasto.estado, Gasto.Estado.REVISION)
+                self.assertEqual(list(gasto.historial.all()), historial)
+                self.assertEqual(list(gasto.repartos.all()), repartos)
+        self.assertEqual(self.saldos()[self.m_miembro.pk], 0)
+        self.assertEqual(cambiar_estado(self.m_admin, solo_autoria.pk, "aprobar", "").estado, Gasto.Estado.APROBADO)
+
+    def test_servicio_revalida_elegibilidad_al_registrar_y_editar_borrador(self):
+        borrador = self.crear_gasto()
+        gestionar_cuenta(self.plataforma, self.miembro.pk, False, "Baja")
+        casos = [
+            self.valores(pagador_id=self.m_miembro.pk, participantes=[(self.m_tercero.pk, None)]),
+            self.valores(participantes=[(self.m_miembro.pk, None)]),
+        ]
+        for datos in casos:
+            for gasto_id in (None, borrador.pk):
+                with self.subTest(datos=datos, gasto_id=gasto_id):
+                    with self.assertRaisesMessage(ValidationError, "cuenta activas"):
+                        guardar_gasto(self.m_admin, gasto_id=gasto_id, **datos)
+        with self.assertRaisesMessage(ValidationError, "cuenta activas"):
+            cambiar_estado(self.m_admin, borrador.pk, "enviar", "")
+
+        self.assertEqual(Gasto.objects.count(), 1)
+        guardar_gasto(
+            self.m_admin, gasto_id=borrador.pk, **self.valores(participantes=[(self.m_tercero.pk, None)]),
+        )
+        self.assertEqual(self.aprobar(borrador).estado, Gasto.Estado.APROBADO)
+
+    def test_desactivacion_conserva_historial_y_correccion_neutra_sin_reabrir_saldo(self):
+        gasto = self.crear_gasto(importe_centavos=300)
+        self.aprobar(gasto)
+        Liquidacion.objects.create(
+            organizacion=self.casa, deudor=self.m_miembro, acreedor=self.m_admin,
+            importe_centavos=100, estado=Liquidacion.Estado.CONFIRMADA,
+        )
+        datos_anteriores = list(gasto.repartos.values_list("pk", "participante_id", "importe_centavos"))
+        gestionar_cuenta(self.plataforma, self.miembro.pk, False, "Liquidó su parte")
+        self.assertEqual(list(gasto.repartos.values_list("pk", "participante_id", "importe_centavos")), datos_anteriores)
+        self.client.force_login(self.admin)
+        formulario = self.client.get(self.url("editar", gasto.pk)).context["form"]
+        self.assertIn(self.m_miembro, formulario.fields["participantes"].queryset)
+
+        guardar_gasto(
+            self.m_admin, gasto_id=gasto.pk, comentario="Corrige la descripción",
+            **self.valores(importe_centavos=300, descripcion="Café molido"),
+        )
+        with self.assertRaisesMessage(ValidationError, "cuenta desactivada"):
+            guardar_gasto(
+                self.m_admin, gasto_id=gasto.pk, comentario="Aumento",
+                **self.valores(importe_centavos=600),
+            )
+        with self.assertRaisesMessage(ValidationError, "cuenta desactivada"):
+            cambiar_estado(self.m_admin, gasto.pk, "anular", "Reversión")
+        gasto.refresh_from_db()
+        self.assertEqual((gasto.estado, gasto.descripcion, gasto.importe_centavos), ("aprobado", "Café molido", 300))
+        self.assertEqual(self.saldos()[self.m_miembro.pk], 0)
+
+    def test_saldo_desactivado_heredado_no_bloquea_gastos_ajenos(self):
+        historico = self.crear_gasto(participantes=[(self.m_miembro.pk, None)])
+        self.aprobar(historico)
+        # Simula un saldo generado por la versión anterior después de la desactivación.
+        get_user_model().objects.filter(pk=self.miembro.pk).update(is_active=False)
+        saldo_anterior = self.saldos()[self.m_miembro.pk]
+        gasto = self.crear_gasto(participantes=[(self.m_tercero.pk, None)])
+        self.aprobar(gasto)
+        guardar_gasto(
+            self.m_admin, gasto_id=gasto.pk, comentario="Corrige el importe",
+            **self.valores(importe_centavos=600, participantes=[(self.m_tercero.pk, None)]),
+        )
+        cambiar_estado(self.m_admin, gasto.pk, "anular", "Gasto ajeno al saldo previo")
+        self.assertEqual(self.saldos()[self.m_miembro.pk], saldo_anterior)
+        self.assertEqual(historico.repartos.get().participante_id, self.m_miembro.pk)
+
     def test_pendiente_no_afecta_saldos_y_bloquea_aprobacion_y_salida(self):
         gasto = self.crear_gasto()
         cambiar_estado(self.m_admin, gasto.pk, "enviar", "")
@@ -456,6 +549,25 @@ class PruebasVistasGastos(BaseGastos):
                 respuesta = self.crear_desde_formulario(datos)
                 self.assertIn(campo, respuesta.context["form"].errors)
         self.assertFalse(Gasto.objects.exists())
+
+    def test_formularios_excluyen_cuentas_y_membresias_inactivas(self):
+        borrador = self.crear_gasto()
+        gestionar_cuenta(self.plataforma, self.miembro.pk, False, "Cuenta desactivada")
+        Membresia.objects.filter(pk=self.m_tercero.pk).update(activa=False)
+        self.client.force_login(self.admin)
+        for ruta in (self.url("nuevo"), self.url("editar", borrador.pk)):
+            formulario = self.client.get(ruta).context["form"]
+            for campo in ("pagador", "participantes"):
+                self.assertEqual(list(formulario.fields[campo].queryset), [self.m_admin])
+                for miembro in (self.m_miembro, self.m_tercero):
+                    with self.subTest(ruta=ruta, campo=campo, miembro=miembro.pk):
+                        valor = miembro.pk if campo == "pagador" else [miembro.pk]
+                        datos = self.datos_formulario(participantes=[self.m_admin.pk], ticket=png())
+                        datos[campo] = valor
+                        datos["envio"] = formulario.initial.get("envio", "")
+                        respuesta = self.client.post(ruta, datos)
+                        self.assertIn(campo, respuesta.context["form"].errors)
+        self.assertEqual(Gasto.objects.count(), 1)
 
     def test_formulario_guarda_porcentajes_y_montos_exactos(self):
         self.client.force_login(self.admin)

@@ -5,6 +5,8 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.utils import timezone
 
+from organizaciones.models import MEMBRESIA_HABILITADA
+
 from .archivos import preparar_ticket
 from .envios import id_del_envio, nuevo_envio
 from .models import Categoria, Gasto
@@ -45,7 +47,7 @@ class FormularioGasto(forms.Form):
         casa = membresia.organizacion
         repartos = {r.participante_id: r for r in gasto.repartos.all()} if gasto else {}
         categorias = Q(activa=True)
-        integrantes = Q(activa=True)
+        integrantes = MEMBRESIA_HABILITADA
         if gasto:
             categorias |= Q(pk=gasto.categoria_id)
             if gasto.estado == Gasto.Estado.APROBADO:

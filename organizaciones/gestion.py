@@ -8,7 +8,7 @@ from gastos.models import Categoria, Gasto, Liquidacion
 from gastos.saldos import membresias_con_saldo
 from gastos.servicios import bloquear_casa
 
-from .models import AccionAdministrativa, Membresia, Organizacion, SolicitudCierre
+from .models import MEMBRESIA_HABILITADA, AccionAdministrativa, Membresia, Organizacion, SolicitudCierre
 from .permisos import administra_plataforma, bloquear_plataforma, exigir_plataforma
 
 
@@ -206,7 +206,7 @@ def gestionar_cuenta(actor, cuenta_id, activa, motivo):
         ):
             raise ValidationError("La plataforma debe conservar una cuenta administradora activa.")
         for casa in casas:
-            admins = casa.membresias.filter(activa=True, rol=Membresia.Rol.ADMINISTRADOR, usuario__is_active=True)
+            admins = casa.membresias.filter(MEMBRESIA_HABILITADA, rol=Membresia.Rol.ADMINISTRADOR)
             if casa.estado in (Estado.APROBADA, Estado.PENDIENTE, Estado.SUSPENDIDA) and admins.filter(
                 usuario=cuenta,
             ).exists() and not admins.exclude(usuario=cuenta).exists():
