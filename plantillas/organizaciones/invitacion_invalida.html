@@ -1,7 +1,10 @@
-{% extends "_base.html" %}
+{% extends "_interior.html" %}
 {% block titulo %}Invitación no disponible · SplitHome{% endblock %}
 {% block contenido %}
-  <h1 class="h3">Invitación no disponible</h1>
-  <p>La invitación venció o ya fue utilizada. Si aún necesitas acceso, pide un enlace nuevo al administrador de la casa.</p>
-  <a href="{% url 'organizaciones:lista' %}">Ir a mis casas</a>
+  <section class="panel error-panel">
+    <span class="icono-tono tono-3">{% include "componentes/icono.html" with nombre="mail" %}</span>
+    <h1 class="h3">Invitación no disponible</h1>
+    <p>La invitación venció o ya fue utilizada. Si aún necesitas acceso, pide un enlace nuevo al administrador de la casa.</p>
+    <a class="btn btn-outline-primary" href="{% url 'organizaciones:lista' %}">Ir a mis casas</a>
+  </section>
 {% endblock %}

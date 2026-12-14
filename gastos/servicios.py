@@ -4,6 +4,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Q
+from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404
 
 from organizaciones.models import MEMBRESIA_HABILITADA, Membresia, Organizacion
@@ -251,3 +252,17 @@ def guardar_categoria(membresia, nombre, activa=True, categoria_id=None):
     categoria.activa = activa
     categoria.save()
     return categoria
+
+
+@transaction.atomic
+def eliminar_categoria(membresia, categoria_id):
+    casa, actor = bloquear_casa(membresia)
+    categoria = get_object_or_404(Categoria, organizacion=casa, pk=categoria_id)
+    if not _es_admin(actor):
+        raise PermissionDenied
+    try:
+        categoria.delete()
+    except ProtectedError as error:
+        raise ValidationError(
+            "Esta categoría tiene gastos asociados y no se puede eliminar. Puedes desactivarla."
+        ) from error

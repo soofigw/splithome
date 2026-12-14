@@ -6,7 +6,7 @@
   <header class="pagina-cabecera"><div><p class="subtitulo">Cuentas de la casa</p><h1>Liquidaciones</h1><p class="text-body-secondary mb-0">Modo de prueba. Los pagos actualizan los saldos de la demostración y no transfieren fondos reales entre integrantes.</p></div></header>
   {% if liquidacion_abierta %}
     {% with abierta=liquidacion_abierta %}
-      <section class="card rounded-4 p-3 mb-4">
+      <section class="card rounded-4 p-3 mb-4 liquidacion-abierta">
         <h2 class="h5">Liquidación abierta · {% include "gastos/estado_liquidacion.html" with pago=abierta %}</h2>
         <dl class="d-flex flex-wrap gap-3 mb-2">
           <div><dt>Paga</dt><dd class="mb-0">{% include "gastos/persona_liquidacion.html" with usuario=abierta.deudor.usuario only %}</dd></div>
@@ -76,49 +76,49 @@
     {% endwith %}
   {% endif %}
   <h2 class="pagina-titulo-secundario" id="liquidaciones-propuestas">Propuesta de liquidación</h2>
-  <div class="card table-responsive mb-4" tabindex="0" role="region" aria-labelledby="liquidaciones-propuestas">
-    <table class="table tabla-adaptable align-middle mb-0" role="table">
-      <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Paga</th><th role="columnheader" scope="col">Recibe</th><th role="columnheader" scope="col" class="text-end">MXN</th><th role="columnheader" scope="col">Acción</th></tr></thead>
-      <tbody role="rowgroup">
-        {% for opcion in opciones %}
-          {% with pago=opcion.pago %}
-            <tr role="row"><td role="cell" data-label="Paga">{% include "gastos/persona_liquidacion.html" with usuario=pago.deudor.usuario only %}</td><td role="cell" data-label="Recibe">{% include "gastos/persona_liquidacion.html" with usuario=pago.acreedor.usuario only %}</td>
-              <td role="cell" data-label="Importe MXN" class="text-end text-nowrap fw-semibold">{{ pago.importe_centavos|mxn }}</td>
-              <td role="cell" data-label="Acción">
-                {% if membresia_actual.pk == pago.deudor.pk and not liquidacion_abierta %}
-                  {% if 'manual' in opcion.metodos %}
-                    <form method="post" action="{% url 'gastos:iniciar_pago' organizacion.slug %}">
-                      {% csrf_token %}
-                      <input type="hidden" name="propuesta" value="{{ opcion.token }}">
-                      <button class="btn btn-sm btn-outline-primary" name="metodo" value="manual">Solicitar ajuste</button>
-                    </form>
-                    <small class="text-body-secondary">Importe menor a $10.00 MXN.</small>
-                  {% elif stripe_disponible %}
-                    <form class="d-grid gap-2" method="post" action="{% url 'gastos:iniciar_pago' organizacion.slug %}">
-                      {% csrf_token %}
-                      <input type="hidden" name="propuesta" value="{{ opcion.token }}">
-                      {% include "gastos/importe_liquidacion.html" with pago=pago inicial=None only %}
-                      <p class="small text-body-secondary mb-0">Mínimo $10.00 MXN. El máximo de OXXO es $10,000.00 MXN.</p>
-                      <div class="d-flex flex-wrap gap-2">
-                        <button class="btn btn-sm btn-primary" name="metodo" value="card">Tarjeta</button>
-                        <button class="btn btn-sm btn-outline-primary" name="metodo" value="oxxo">OXXO</button>
-                      </div>
-                    </form>
-                  {% else %}
-                    <small class="text-body-secondary">Stripe de prueba aún no está configurado.</small>
-                  {% endif %}
-                {% else %}
-                  <span aria-label="Sin acción disponible">—</span>
-                {% endif %}
-              </td>
-            </tr>
-          {% endwith %}
-        {% empty %}
-          <tr role="row"><td role="cell" colspan="4">Todos los saldos están en cero.</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+  <section class="pagos-propuestos mb-4" aria-labelledby="liquidaciones-propuestas">
+    {% for opcion in opciones %}
+      {% with pago=opcion.pago %}
+        <article class="panel pago-propuesto">
+          <div class="pago-propuesto-cabecera">
+            <div><small>Paga</small>{% include "gastos/persona_liquidacion.html" with usuario=pago.deudor.usuario only %}</div>
+            <span class="icono-tono tono-0 pago-direccion">{% include "componentes/icono.html" with nombre="arrow" %}</span>
+            <div><small>Recibe</small>{% include "gastos/persona_liquidacion.html" with usuario=pago.acreedor.usuario only %}</div>
+            <div class="pago-propuesto-importe"><small>Importe propuesto · MXN</small><strong class="dinero">{{ pago.importe_centavos|mxn }}</strong></div>
+          </div>
+          {% if membresia_actual.pk == pago.deudor.pk and not liquidacion_abierta %}
+            <div class="pago-propuesto-accion">
+          {% if 'manual' in opcion.metodos %}
+            <form method="post" action="{% url 'gastos:iniciar_pago' organizacion.slug %}">
+              {% csrf_token %}
+              <input type="hidden" name="propuesta" value="{{ opcion.token }}">
+              <button class="btn btn-sm btn-outline-primary" name="metodo" value="manual">Solicitar ajuste</button>
+            </form>
+            <small class="text-body-secondary">Importe menor a $10.00 MXN.</small>
+          {% elif stripe_disponible %}
+            <form class="d-grid gap-2" method="post" action="{% url 'gastos:iniciar_pago' organizacion.slug %}">
+              {% csrf_token %}
+              <input type="hidden" name="propuesta" value="{{ opcion.token }}">
+              {% include "gastos/importe_liquidacion.html" with pago=pago inicial=None only %}
+              <p class="small text-body-secondary mb-0">Mínimo $10.00 MXN. El máximo de OXXO es $10,000.00 MXN.</p>
+              <div class="d-flex flex-wrap gap-2">
+                <button class="btn btn-sm btn-primary" name="metodo" value="card">Tarjeta</button>
+                <button class="btn btn-sm btn-outline-primary" name="metodo" value="oxxo">OXXO</button>
+              </div>
+            </form>
+          {% else %}
+            <small class="text-body-secondary">Stripe de prueba aún no está configurado.</small>
+          {% endif %}
+            </div>
+          {% elif membresia_actual.pk == pago.deudor.pk and liquidacion_abierta %}
+            <p class="text-body-secondary small mt-3 mb-0">Hay una liquidación abierta en esta casa. Podrás iniciar otro pago cuando se resuelva.</p>
+          {% endif %}
+        </article>
+      {% endwith %}
+    {% empty %}
+      <div class="panel">{% include "componentes/estado_vacio.html" with icono="check" titulo="Todos los saldos están en cero." only %}</div>
+    {% endfor %}
+  </section>
   <h2 class="pagina-titulo-secundario" id="liquidaciones-historial">Historial</h2>
   <div class="card table-responsive" tabindex="0" role="region" aria-labelledby="liquidaciones-historial">
     <table class="table tabla-adaptable align-middle mb-0" role="table">
@@ -130,7 +130,7 @@
               <td role="cell" data-label="Método">{{ registro.get_metodo_display }}</td><td role="cell" data-label="Estado">{% include "gastos/estado_liquidacion.html" with pago=registro %}</td>
               <td role="cell" data-label="Importe MXN" class="text-end text-nowrap">{{ registro.importe_centavos|mxn }}</td></tr>
         {% empty %}
-          <tr role="row"><td role="cell" colspan="6">Aún no hay liquidaciones registradas.</td></tr>
+          <tr role="row"><td role="cell" colspan="6">{% include "componentes/estado_vacio.html" with icono="transfer" titulo="Aún no hay liquidaciones registradas." only %}</td></tr>
         {% endfor %}
       </tbody>
     </table>

@@ -4,13 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Error del servidor · SplitHome</title>
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/interior.css">
+  <style>
+    body.pagina-error { margin: 0; padding: 1rem; min-height: 100vh; box-sizing: border-box; display: grid; place-items: center; background: #f5f9f6; color: #182823; font-family: Inter, system-ui, sans-serif; }
+    .error-panel { box-sizing: border-box; width: min(100%, 31rem); border: 1px solid #d7e7de; border-radius: 1.25rem; padding: clamp(1.5rem, 6vw, 3rem); background: white; }
+    .error-marca { display: flex; align-items: center; gap: .65rem; color: #25594a; font-weight: 750; }
+    .error-panel a { color: #25594a; font-weight: 700; }
+  </style>
 </head>
-<body style="margin:0;background:#f4f8f5;color:#142b22;font:16px/1.55 system-ui,sans-serif;padding:24px">
-  <main style="max-width:36rem;margin:3rem auto;background:#fff;border:1px solid #dce7e0;border-radius:16px;padding:clamp(20px,5vw,36px)">
-    <strong style="color:#087454">SplitHome</strong>
-    <h1 style="margin:8px 0">Algo salió mal</h1>
-    <p>Tuvimos un problema al mostrar esta página. Ya avisamos al equipo. Intenta de nuevo en unos minutos.</p>
-    <a href="/" style="color:#07543d;font-weight:bold">Volver al inicio</a>
+<body class="interior-premium pagina-error">
+  <main class="panel error-panel">
+    <div class="error-marca"><img src="/static/img/logo.svg" alt="" width="36" height="36"> SplitHome</div>
+    <h1>Algo salió mal</h1>
+    <p>Tuvimos un problema al mostrar esta página. Intenta de nuevo en unos minutos.</p>
+    <a href="/">Volver al inicio</a>
   </main>
 </body>
 </html>

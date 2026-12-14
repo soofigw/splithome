@@ -5,10 +5,10 @@
   <a class="btn btn-primary" href="{% url 'plataforma:casas' %}">Gestionar casas</a>
 </header>
 <div class="indicadores">
-  <article class="indicador indicador-principal"><span class="indicador-icono">{% include "componentes/icono.html" with nombre="home" %}</span><div><p>Casas activas</p><strong>{{ totales.aprobada }}</strong></div></article>
-  <article class="indicador"><span class="indicador-icono">{% include "componentes/icono.html" with nombre="clock" %}</span><div><p>Casas pendientes</p><strong>{{ totales.pendiente }}</strong></div></article>
-  <article class="indicador"><span class="indicador-icono">{% include "componentes/icono.html" with nombre="lock" %}</span><div><p>Suspendidas</p><strong>{{ totales.suspendida }}</strong></div></article>
-  <article class="indicador"><span class="indicador-icono">{% include "componentes/icono.html" with nombre="receipt" %}</span><div><p>Archivadas</p><strong>{{ totales.archivada }}</strong></div></article>
+  <article class="indicador indicador-principal"><span class="icono-tono tono-0">{% include "componentes/icono.html" with nombre="home" %}</span><div><p>Casas activas</p><strong>{{ totales.aprobada }}</strong></div></article>
+  <article class="indicador"><span class="icono-tono tono-1">{% include "componentes/icono.html" with nombre="clock" %}</span><div><p>Casas pendientes</p><strong>{{ totales.pendiente }}</strong></div></article>
+  <article class="indicador"><span class="icono-tono tono-2">{% include "componentes/icono.html" with nombre="lock" %}</span><div><p>Suspendidas</p><strong>{{ totales.suspendida }}</strong></div></article>
+  <article class="indicador"><span class="icono-tono tono-3">{% include "componentes/icono.html" with nombre="receipt" %}</span><div><p>Archivadas</p><strong>{{ totales.archivada }}</strong></div></article>
 </div>
 <div class="resumen-grid">
   <section class="panel"><header class="panel-titulo"><div><h2>Aprobaciones pendientes</h2><p>{{ totales.pendiente }} solicitudes</p></div><a href="{% url 'plataforma:casas' %}?estado=pendiente">Ver todas</a></header>

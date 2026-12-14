@@ -8,12 +8,12 @@
 <section class="panel">
   <ul class="actividad-lista">
     {% for solicitud in cierres %}
-      <li><div>
+      <li>{% include "componentes/avatar_persona.html" with persona=solicitud.solicitada_por only %}<div>
         {% if solicitud.organizacion_id %}<a href="{% url 'plataforma:casa' solicitud.organizacion_id %}">{{ solicitud.casa_nombre }}</a>
         {% else %}<strong class="text-wrap">{{ solicitud.casa_nombre }} · Casa eliminada</strong>{% endif %}
-        <small>{{ solicitud.solicitada_por.email }} · {{ solicitud.solicitada_en|date:"d/m/Y H:i" }}</small>
+        <small>{% firstof solicitud.solicitada_por.get_full_name solicitud.solicitada_por.email %} · {{ solicitud.solicitada_en|date:"d/m/Y H:i" }}</small>
         <p class="mb-1">{{ solicitud.motivo }}</p>
-        {% if solicitud.resuelta_en %}<small>{{ solicitud.resuelta_por.email }} · {{ solicitud.resuelta_en|date:"d/m/Y H:i" }} · {{ solicitud.resolucion }}</small>{% endif %}
+        {% if solicitud.resuelta_en %}<small>{% firstof solicitud.resuelta_por.get_full_name solicitud.resuelta_por.email %} · {{ solicitud.resuelta_en|date:"d/m/Y H:i" }} · {{ solicitud.resolucion }}</small>{% endif %}
       </div><span class="badge estado">{{ solicitud.get_estado_display }}</span></li>
     {% empty %}<li class="estado-vacio">No hay solicitudes en este estado.</li>{% endfor %}
   </ul>

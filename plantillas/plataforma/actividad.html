@@ -1,10 +1,11 @@
+{% load identidades %}
 <ul class="actividad-lista">
   {% for entrada in entradas %}
-    <li><span class="actividad-icono">{% include "componentes/icono.html" with nombre="receipt" %}</span>
+    <li>{% include "componentes/avatar_persona.html" with persona=entrada.actor only %}
       <div><strong class="text-wrap">{{ entrada.etiqueta }}</strong>
         {% if entrada.casa_nombre %} · {{ entrada.casa_nombre }}{% endif %}
-        {% if entrada.cuenta %} · {{ entrada.cuenta.email }}{% endif %}
-        <small>{{ entrada.actor.email }} · {{ entrada.fecha|date:"d/m/Y H:i" }}</small>
+        {% if entrada.cuenta %} · {{ entrada.cuenta|nombre_persona }}{% endif %}
+        <small>{{ entrada.actor|nombre_persona }} · {{ entrada.fecha|date:"d/m/Y H:i" }}</small>
         <small>{{ entrada.motivo }}</small>
       </div>
     </li>

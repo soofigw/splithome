@@ -9,7 +9,7 @@
 <section class="panel">
   <ul class="actividad-lista">
     {% for cuenta in cuentas %}
-      <li><div><strong class="text-wrap">{{ cuenta.email }}</strong> <span class="badge estado {% if cuenta.is_active %}estado-aprobado{% endif %}">{{ cuenta.is_active|yesno:"Activa,Inactiva" }}</span>
+      <li class="plataforma-usuario"><div>{% include "componentes/persona.html" with persona=cuenta correo=True only %} <span class="badge estado {% if cuenta.is_active %}estado-aprobado{% endif %}">{{ cuenta.is_active|yesno:"Activa,Inactiva" }}</span>
         <small>{{ cuenta.username }} · Alta {{ cuenta.date_joined|date:"d/m/Y" }}</small>
         {% if cuenta.pk != user.pk %}
         {% with accion=cuenta.is_active|yesno:"desactivar,activar" %}
@@ -17,13 +17,13 @@
           <form method="post" action="{% url 'plataforma:accion_cuenta' cuenta.pk accion %}" class="mt-2 formulario">
             {% csrf_token %}<label class="form-label" for="motivo-{{ cuenta.pk }}">Motivo</label>
             <textarea class="form-control mb-2" rows="2" id="motivo-{{ cuenta.pk }}" name="motivo" maxlength="500" required></textarea>
-            <button type="submit" class="btn btn-outline-primary btn-sm">{{ accion|capfirst }} cuenta</button>
+            <button type="submit" class="btn {% if accion == "desactivar" %}btn-outline-danger{% else %}btn-outline-primary{% endif %} btn-sm">{{ accion|capfirst }} cuenta</button>
           </form>
         </details>
         {% endwith %}
         {% endif %}
       </div></li>
-    {% empty %}<li class="estado-vacio">Ninguna cuenta coincide con los filtros.</li>{% endfor %}
+    {% empty %}<li>{% include "componentes/estado_vacio.html" with icono="users" titulo="Ninguna cuenta coincide con los filtros." only %}</li>{% endfor %}
   </ul>
 </section>
 {% include "plataforma/paginacion.html" %}

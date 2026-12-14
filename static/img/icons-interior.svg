@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+
+  <symbol id="basket" viewBox="0 0 24 24"><path d="M3 10h18l-2 10H5zM8 10l4-6 4 6M9 14v3m6-3v3" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="bolt" viewBox="0 0 24 24"><path d="m13 2-8 12h6l-1 8 9-12h-6l1-8z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/></symbol>
+  <symbol id="car" viewBox="0 0 24 24"><path d="m4 13 2-6h12l2 6M4 13h16v6H4zm2 6v2m12-2v2M7 16h2m6 0h2" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="sparkle" viewBox="0 0 24 24"><path d="M12 3c1 5 4 8 9 9-5 1-8 4-9 9-1-5-4-8-9-9 5-1 8-4 9-9Z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path d="m12 3 3 6 6 1-4.5 4.4 1 6.6-5.5-3-5.5 3 1-6.6L3 10l6-1z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/></symbol>
+</svg>

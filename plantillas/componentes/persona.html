@@ -1,0 +1,8 @@
+{% load identidades %}
+<span class="persona">
+  {% include "componentes/avatar_persona.html" with persona=persona only %}
+  <span class="persona-texto">
+    <strong class="persona-nombre">{{ persona|nombre_persona }}{% if actual %} <small class="persona-tu">Tú</small>{% endif %}</strong>
+    {% if correo and persona.get_full_name and persona.email %}<small>{{ persona.email }}</small>{% endif %}
+  </span>
+</span>

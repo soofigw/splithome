@@ -1,7 +1,7 @@
 <aside class="casa-sidebar">
   <a class="casa-chip" href="{% url 'organizaciones:lista' %}">
-    {% include "componentes/avatar.html" with etiqueta=organizacion.nombre %}
-    <span><strong>{{ organizacion.nombre }}</strong><small>Cambiar de casa</small></span>
+    <span class="casa-icono">{% include "componentes/icono.html" with nombre="home" %}</span>
+    <span><strong>{{ organizacion.nombre }}</strong><small>{{ membresia_actual.get_rol_display }}</small><small class="casa-cambio">Cambiar de casa {% include "componentes/icono.html" with nombre="arrow" %}</small></span>
   </a>
   {% with vista=request.resolver_match.url_name espacio=request.resolver_match.namespace %}
     <nav class="casa-nav" aria-label="Menú de la casa">
@@ -16,5 +16,4 @@
       {% endif %}
     </nav>
   {% endwith %}
-  <div class="casa-rol">{{ membresia_actual.get_rol_display }}</div>
 </aside>

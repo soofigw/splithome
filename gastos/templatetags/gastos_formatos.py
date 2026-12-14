@@ -12,5 +12,11 @@ def mxn(centavos):
 
 
 @register.filter
+def mxn_signo(centavos):
+    signo = "−" if centavos < 0 else "+" if centavos > 0 else ""
+    return signo + mxn(abs(centavos))
+
+
+@register.filter
 def decimal_mxn(centavos):
     return f"{Decimal(centavos) / 100:.2f}"

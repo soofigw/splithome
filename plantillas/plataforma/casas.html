@@ -9,7 +9,7 @@
 <section class="panel" aria-label="Listado de casas">
   <ul class="actividad-lista">
     {% for casa in casas %}
-      <li><span class="actividad-icono">{% include "componentes/icono.html" with nombre="home" %}</span><div><a href="{% url 'plataforma:casa' casa.pk %}">{{ casa.nombre }}</a><small>{{ casa.slug }} · {{ casa.integrantes }} integrantes</small></div><span class="badge estado {% if casa.estado == 'aprobada' %}estado-aprobado{% elif casa.estado == 'pendiente' %}estado-revision{% endif %} text-wrap">{{ casa.get_estado_display }}</span></li>
+      <li><span class="actividad-icono">{% include "componentes/icono.html" with nombre="home" %}</span><div><a href="{% url 'plataforma:casa' casa.pk %}">{{ casa.nombre }}</a><small>{{ casa.slug }} · {{ casa.integrantes }} integrantes</small></div>{% include "componentes/estado_casa.html" with casa=casa only %}</li>
     {% empty %}<li class="estado-vacio">Ninguna casa coincide con los filtros.</li>{% endfor %}
   </ul>
 </section>

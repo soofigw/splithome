@@ -6,6 +6,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import EmailMultiAlternatives
 from django.db import IntegrityError
+from django.db.models import BigIntegerField, Case, Count, OuterRef, Prefetch, Subquery, When
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -15,10 +16,11 @@ from django.views.decorators.cache import never_cache
 from django.views.generic import FormView, ListView, TemplateView
 
 from gastos.dashboard import FiltroPeriodo, resumen_de_casa
+from gastos.saldos import saldo_membresia
 
 from .forms import FormularioInvitacion, FormularioOrganizacion
 from .mixins import OrganizacionMixin
-from .models import Membresia, Organizacion
+from .models import MEMBRESIA_HABILITADA, Membresia, Organizacion
 from .servicios import (
     aceptar_invitacion,
     buscar_invitacion,
@@ -40,6 +42,31 @@ class VistaOrganizaciones(LoginRequiredMixin, ListView):
             .select_related("organizacion")
             .order_by("organizacion__nombre", "organizacion__slug")
         )
+
+    def get_context_data(self, **kwargs):
+        # Los datos adicionales solo pertenecen a casas aprobadas de esta sesión.
+        contexto = super().get_context_data(**kwargs)
+        habilitadas = Membresia.objects.filter(MEMBRESIA_HABILITADA, organizacion__estado=Organizacion.Estado.APROBADA)
+        conteo = habilitadas.filter(organizacion_id=OuterRef("organizacion_id")).order_by().values(
+            "organizacion_id"
+        ).annotate(total=Count("pk")).values("total")
+        tarjetas = contexto["membresias"].annotate(
+            saldo_personal=Case(
+                When(organizacion__estado=Organizacion.Estado.APROBADA, then=saldo_membresia(OuterRef("organizacion_id"))),
+                output_field=BigIntegerField(),
+            ),
+            total_integrantes=Subquery(conteo),
+        ).prefetch_related(
+            Prefetch(
+                "organizacion__membresias",
+                queryset=habilitadas.select_related("usuario").only(
+                    "organizacion_id", "usuario__first_name", "usuario__last_name",
+                    "usuario__email", "usuario__username",
+                ).order_by("usuario__first_name", "usuario__last_name", "usuario__email", "pk")[:4],
+                to_attr="avatares_selector",
+            )
+        )
+        return {**contexto, "membresias": tarjetas}
 
 
 class VistaRegistrarOrganizacion(LoginRequiredMixin, FormView):

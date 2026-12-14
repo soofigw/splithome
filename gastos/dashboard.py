@@ -83,6 +83,7 @@ def resumen_de_casa(casa, membresia, filtro):
     )
     return {
         **cifras, "por_categoria": por_categoria, "tendencia": tendencia, "anio": anio,
+        "hay_tendencia": bool(totales_mensuales),
         "por_integrante": por_integrante, "integrantes": integrantes,
         "debo": max(-saldo, 0), "me_deben": max(saldo, 0),
         "pendientes": Liquidacion.objects.filter(

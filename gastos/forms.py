@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.utils import timezone
 
+from cuentas.presentacion import nombre_persona
 from organizaciones.models import MEMBRESIA_HABILITADA
 
 from .archivos import preparar_ticket
@@ -15,7 +16,7 @@ from .repartos import calcular_reparto, unidades_enteras
 
 class EleccionMembresia(forms.ModelChoiceField):
     def label_from_instance(self, membresia):
-        return membresia.usuario.email
+        return nombre_persona(membresia.usuario)
 
 
 class EleccionParticipantes(forms.ModelMultipleChoiceField):
@@ -73,13 +74,14 @@ class FormularioGasto(forms.Form):
         self.fields["participantes"].queryset = miembros
         self.fields["ticket"].required = not (gasto and gasto.ticket)
         self.filas = []
+        self.personas = list(miembros)
         self.fields["participantes"].widget.choices = [
-            (miembro.pk, miembro.usuario.email) for miembro in miembros
+            (miembro.pk, nombre_persona(miembro.usuario)) for miembro in self.personas
         ]
-        for miembro in miembros:
+        for miembro in self.personas:
             clave = f"valor_{miembro.pk}"
             self.fields[clave] = forms.DecimalField(
-                label=f"Valor del reparto para {miembro.usuario.email}", required=False,
+                label=f"Valor del reparto para {nombre_persona(miembro.usuario)}", required=False,
                 min_value=Decimal("0.01"), max_digits=12, decimal_places=2,
             )
             reparto = repartos.get(miembro.pk)
@@ -91,7 +93,7 @@ class FormularioGasto(forms.Form):
             self.filas.append(self[clave])
 
     def filas_participantes(self):
-        return zip(self["participantes"], self.filas, strict=True)
+        return zip(self["participantes"], self.filas, self.personas, strict=True)
 
     def clean_envio(self):
         return id_del_envio(self.cleaned_data["envio"], self.membresia)

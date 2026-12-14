@@ -11,4 +11,30 @@
       <a class="btn btn-link" href="{% url 'gastos:categorias' organizacion.slug %}">Cancelar</a>
     </form>
   </div>
+  {% if categoria %}
+    <section class="panel formulario mt-3" aria-labelledby="eliminacion-categoria">
+      <h2 class="h5" id="eliminacion-categoria">Eliminar categoría</h2>
+      {% if categoria_en_uso %}
+        <p class="text-body-secondary mb-0">
+          Esta categoría tiene gastos asociados y no se puede eliminar.
+          {% if categoria.activa %}
+            Desmarca «Disponible para nuevos gastos» y guarda el cambio para desactivarla.
+          {% else %}
+            Está desactivada. Puedes volver a habilitarla con «Disponible para nuevos gastos».
+          {% endif %}
+          Los gastos registrados conservarán su categoría.
+        </p>
+      {% else %}
+        <p class="text-body-secondary">Esta categoría aún no tiene gastos asociados.</p>
+        <details>
+          <summary class="btn btn-outline-danger">Eliminar categoría</summary>
+          <form method="post" class="mt-3" action="{% url 'gastos:categoria_eliminar' organizacion.slug categoria.pk %}">
+            {% csrf_token %}
+            <p>Vas a eliminar «{{ categoria.nombre }}» definitivamente. Esta acción no se puede deshacer.</p>
+            <button type="submit" class="btn btn-danger">Confirmar eliminación</button>
+          </form>
+        </details>
+      {% endif %}
+    </section>
+  {% endif %}
 {% endblock %}

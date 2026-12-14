@@ -10,6 +10,9 @@ individual de Desarrollo Web Full Stack II, tema 31.
 
 - Casas independientes con registro, aprobación por plataforma e invitaciones por correo
   de un solo uso. Una cuenta puede tener roles distintos en casas diferentes.
+- **Mis casas** muestra el rol, el saldo personal y una vista previa de integrantes
+  de las casas aprobadas. Las pantallas interiores usan nombres, avatares con iniciales
+  y colores estables. La portada pública mantiene su diseño y recursos propios.
 - Gastos con categoría, fecha, pagador, participantes, ticket privado y miniatura.
   La interfaz admite partes iguales, porcentajes y montos exactos.
 - Gastos en **Borrador**, **En revisión**, **Devuelto**, **Aprobado** y **Anulado**.
@@ -67,8 +70,15 @@ reglas de cierre y publicación segura en OCI. Django Admin conserva su acción 
   legítimamente un gasto con los mismos datos.
 - Solo los gastos aprobados y las liquidaciones confirmadas modifican saldos. Las
   correcciones o anulaciones de un aprobado se reflejan al recalcular los saldos.
+- Para asignar o aprobar gastos se requiere que el pagador y los participantes
+  tengan cuenta y membresía activas. La desactivación conserva sus datos históricos.
+- La administración de la casa puede desactivar o reactivar una categoría desde
+  **Categorías → Editar**. La eliminación definitiva requiere confirmación y solo
+  está disponible cuando ningún gasto la referencia, incluidos los anulados.
+  El borrado y el alta de gastos usan el mismo bloqueo por casa.
 - Un integrante puede salir con saldo cero, sin gastos pendientes que le afecten y sin
-  una liquidación abierta en la casa. La casa debe conservar un administrador.
+  una liquidación abierta en la casa. La casa debe conservar una persona administradora
+  con membresía activa y cuenta habilitada.
 - Cada propuesta admite el pago total o un abono personalizado. El servidor vuelve a
   calcular el máximo vigente y valida el importe en centavos. El saldo cambia por
   el importe confirmado y la siguiente propuesta refleja el saldo restante.
@@ -164,9 +174,10 @@ así que una propuesta superior al máximo de OXXO se puede pagar por partes.
 [Límites de tarjeta en Stripe](https://docs.stripe.com/currencies#minimum-and-maximum-charge-amounts)
 · [Límites y resolución de OXXO](https://docs.stripe.com/payments/oxxo#payment-support).
 
-Para publicar esta versión, aplica `gastos.0005_liquidacion_cancelada` antes de
-habilitar el código nuevo. La migración solo amplía los estados permitidos y
-conserva las reservas existentes. Si una reserva antigua perdió su identificador
+El refinamiento visual y la eliminación de categorías no agregan migraciones.
+Las instalaciones que aún no tienen los pagos parciales deben aplicar
+`gastos.0005_liquidacion_cancelada` al actualizar. Esa migración amplía los
+estados permitidos y conserva las reservas existentes. Si una reserva antigua perdió su identificador
 local, verifica la sesión en Stripe y vincúlala con `recuperar_checkout` antes de
 intentar cancelarla. Conserva su historial. Una vez que haya liquidaciones en
 estado **Cancelada**, revertir la migración requeriría resolver primero la
@@ -174,16 +185,20 @@ incompatibilidad de ese estado con la restricción anterior.
 
 ## Pruebas
 
-La suite incluye **167 pruebas** con PostgreSQL y una base de pruebas separada.
+La suite incluye **186 pruebas** con PostgreSQL y una base de pruebas separada.
 Cubre roles, permisos por objeto, aislamiento, repartos, estados, saldos, Webhook
 simulado, archivos, filtros, exportación, caché e idempotencia concurrente. Los
 presupuestos de consultas incluyen el panel, gastos, integrantes, saldos,
-liquidaciones, categorías, exportación y listados de administración. Las pruebas
+liquidaciones, categorías, exportación y listados de administración. **Mis casas**
+usa cuatro consultas con membresías, incluida una carga por lotes de avatares.
+El dashboard mantiene nueve en los escenarios medidos. Las pruebas
 automatizadas de Stripe no generan cargos.
 Las regresiones de Checkout incluyen pagos parciales y completos, límites,
 cancelaciones, cambios de método, reservas antiguas y confirmaciones concurrentes.
 Las pruebas de plataforma también cubren CSRF, aislamiento, cierres concurrentes,
 transferencia, protección de cuentas y webhooks tardíos en casas archivadas.
+Las pruebas de categorías cubren permisos, aislamiento, CSRF, referencias
+históricas y la carrera entre eliminación y alta de un gasto.
 
 ```bash
 docker compose -p splithome exec web python manage.py check

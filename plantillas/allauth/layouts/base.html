@@ -1,7 +1,7 @@
-{% extends "_base.html" %}
+{% extends "_interior.html" %}
 {% load static %}
 {% block titulo %}{% block head_title %}{% endblock head_title %} · SplitHome{% endblock titulo %}
-{% block clase_pagina %} class="pagina-bosque pagina-cuenta"{% endblock %}
+{% block clase_pagina %} class="pagina-bosque pagina-cuenta interior-premium"{% endblock %}
 {% block fondo_pagina %}{% include "componentes/nieve.html" %}{% endblock %}
 {% block contenido %}
   {% with vista=request.resolver_match.url_name %}
@@ -30,4 +30,10 @@
   </div>
   {% endwith %}
 {% endblock %}
-{% block scripts %}<script src="{% static 'js/nieve.js' %}" defer></script>{% endblock %}
+{% block scripts %}
+<template id="iconos-cuenta">
+  <svg class="icono" viewBox="0 0 24 24" aria-hidden="true" data-correo><use href="{% static 'img/icons.svg' %}#mail"></use></svg>
+  <svg class="icono" viewBox="0 0 24 24" aria-hidden="true" data-candado><use href="{% static 'img/icons.svg' %}#lock"></use></svg>
+</template>
+<script src="{% static 'js/cuenta.js' %}" defer></script>
+<script src="{% static 'js/nieve.js' %}" defer></script>{% endblock %}

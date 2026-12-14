@@ -1,0 +1,5 @@
+{% load identidades static %}
+<span class="categoria-identidad">
+  <span class="icono-tono tono-{{ nombre|tono_categoria }}">{% with icono=nombre|icono_categoria %}{% if icono == "home" or icono == "tag" %}{% include "componentes/icono.html" with nombre=icono only %}{% else %}<svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><use href="{% static 'img/icons-interior.svg' %}#{{ icono }}"></use></svg>{% endif %}{% endwith %}</span>
+  {% if not solo_icono %}<span>{{ nombre }}</span>{% endif %}
+</span>

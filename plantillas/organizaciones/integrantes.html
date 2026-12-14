@@ -10,7 +10,7 @@
   <section class="panel">
     <ul class="actividad-lista">
       {% for miembro in miembros %}
-        <li>{% include "componentes/avatar.html" with etiqueta=miembro.usuario.email %}<div class="text-break">{{ miembro.usuario.email }}</div><span class="etiqueta">{{ miembro.get_rol_display }}</span></li>
+        <li>{% if miembro.pk == membresia_actual.pk %}{% include "componentes/persona.html" with persona=miembro.usuario correo=True actual=True only %}{% else %}{% include "componentes/persona.html" with persona=miembro.usuario correo=True only %}{% endif %}<span class="etiqueta">{{ miembro.get_rol_display }}</span></li>
       {% endfor %}
     </ul>
   </section>

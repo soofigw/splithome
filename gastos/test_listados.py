@@ -30,7 +30,7 @@ class PruebasConsultasListados(BaseGastos):
         Liquidacion.objects.create(**pago)
         self.client.force_login(self.admin)
         recorridos = (
-            (reverse("organizaciones:lista"), 3),
+            (reverse("organizaciones:lista"), 4),
             (reverse("organizaciones:integrantes", args=[self.casa.slug]), 4),
             (self.url("categorias"), 4), (self.url("saldos"), 4),
             (self.url("liquidaciones"), 7), (self.url("detalle", gasto.pk), 6),

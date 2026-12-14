@@ -1,10 +1,10 @@
-{% extends "_base.html" %}
+{% extends "_interior.html" %}
 {% block titulo %}Acceso denegado · SplitHome{% endblock %}
 {% block contenido %}
   <section class="panel error-panel">
     <span class="indicador-icono">{% include "componentes/icono.html" with nombre="lock" %}</span>
     <h1 class="h3">Acceso denegado</h1>
-    <p>{{ exception|default:"No tienes permiso para ver esta página." }}</p>
+    <p>No tienes permiso para ver esta página. Puedes volver al inicio.</p>
     <a href="{% url 'inicio' %}" class="btn btn-outline-primary">Volver al inicio</a>
   </section>
 {% endblock %}

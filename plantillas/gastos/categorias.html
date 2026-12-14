@@ -5,16 +5,16 @@
     <h1 class="h2 mb-0">Categorías</h1>
     {% if not casa_archivada %}<a class="btn btn-primary" href="{% url 'gastos:categoria_nueva' organizacion.slug %}">{% include "componentes/icono.html" with nombre="add" %} Nueva categoría</a>{% endif %}
   </div>
-  <ul class="list-group">
+  <ul class="list-group panel p-0 overflow-hidden">
     {% for categoria in categorias %}
       <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div class="text-break">{{ categoria.nombre }}
+        <div class="text-break">{% include "componentes/categoria.html" with nombre=categoria.nombre only %}
           {% if not categoria.activa %}<span class="badge text-bg-secondary">Archivada</span>{% endif %}
         </div>
         {% if not casa_archivada %}<a href="{% url 'gastos:categoria_editar' organizacion.slug categoria.pk %}">Editar</a>{% endif %}
       </li>
     {% empty %}
-      <li class="list-group-item">Aún no hay categorías en esta casa.</li>
+      <li class="list-group-item">{% include "componentes/estado_vacio.html" with icono="tag" titulo="Aún no hay categorías en esta casa." only %}</li>
     {% endfor %}
   </ul>
 {% endblock %}

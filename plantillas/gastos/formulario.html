@@ -18,6 +18,7 @@
       {% for error in campo.errors %}<p class="alert alert-danger">{{ error }}</p>{% endfor %}
     {% endfor %}
     {% for error in form.non_field_errors %}<p class="alert alert-danger">{{ error }}</p>{% endfor %}
+    <section class="formulario-seccion" aria-labelledby="datos-gasto"><h2 class="h5" id="datos-gasto">Datos del gasto</h2>
     {{ form.descripcion|as_crispy_field }}
     <div class="row">
       <div class="col-sm-6">{{ form.categoria|as_crispy_field }}</div>
@@ -25,22 +26,24 @@
       <div class="col-sm-6">{{ form.importe|as_crispy_field }}</div>
       <div class="col-sm-6">{{ form.pagador|as_crispy_field }}</div>
     </div>
+    </section><section class="formulario-seccion" aria-labelledby="division-gasto"><h2 class="h5" id="division-gasto">Cómo se reparte</h2>
     {{ form.modalidad|as_crispy_field }}
     <fieldset class="mb-3">
       <legend class="h5">Participantes</legend>
       {{ form.participantes.errors }}
       <p class="small text-body-secondary" id="ayuda-reparto">Selecciona a las personas. Para porcentajes o montos exactos, indica el valor de cada persona.</p>
-      {% for opcion, valor in form.filas_participantes %}
+      {% for opcion, valor, miembro in form.filas_participantes %}
         <div class="row align-items-center participante-fila" data-participante>
-          <div class="col-sm-6 text-break">{{ opcion }}</div>
+          <div class="col-sm-6 text-break participante-eleccion">{% include "componentes/avatar_persona.html" with persona=miembro.usuario only %}<span>{{ opcion }}</span></div>
           <div class="col-sm-6" data-valor>{{ valor|as_crispy_field }}</div>
         </div>
       {% endfor %}
     </fieldset>
+    </section><section class="formulario-seccion" aria-labelledby="archivo-gasto"><h2 class="h5" id="archivo-gasto">Comprobante</h2>
     {% if gasto.ticket %}
       <p><a href="{% url 'gastos:ticket' organizacion.slug gasto.pk %}">Descargar ticket actual</a></p>
     {% endif %}
-    {{ form.ticket|as_crispy_field }}
+    {{ form.ticket|as_crispy_field }}</section>
     {% if form.comentario %}{{ form.comentario|as_crispy_field }}{% endif %}
     <div>
       <button type="submit" class="btn btn-primary" data-guardar-gasto>Guardar gasto</button>

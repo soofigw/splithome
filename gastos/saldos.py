@@ -15,18 +15,21 @@ def total_por_membresia(queryset, campo):
 
 
 def membresias_con_saldo(organizacion):
-    aprobados = Gasto.objects.filter(organizacion=organizacion, estado=Gasto.Estado.APROBADO)
-    repartos = Reparto.objects.filter(gasto__in=aprobados)
+    return organizacion.membresias.select_related("usuario").annotate(saldo=saldo_membresia(organizacion.pk)).order_by("pk")
+
+
+def saldo_membresia(organizacion_id):
+    aprobados = Gasto.objects.filter(organizacion_id=organizacion_id, estado=Gasto.Estado.APROBADO)
+    repartos = Reparto.objects.filter(gasto__organizacion_id=organizacion_id, gasto__estado=Gasto.Estado.APROBADO)
     confirmadas = Liquidacion.objects.filter(
-        organizacion=organizacion, estado=Liquidacion.Estado.CONFIRMADA
+        organizacion_id=organizacion_id, estado=Liquidacion.Estado.CONFIRMADA
     )
-    saldo = (
+    return (
         total_por_membresia(aprobados, "pagador")
         - total_por_membresia(repartos, "participante")
         + total_por_membresia(confirmadas, "deudor")
         - total_por_membresia(confirmadas, "acreedor")
     )
-    return organizacion.membresias.select_related("usuario").annotate(saldo=saldo).order_by("pk")
 
 
 @dataclass(frozen=True)

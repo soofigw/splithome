@@ -6,21 +6,22 @@
     <div>
       {% include "gastos/estado.html" %}
       <h1 class="h2 text-break">{{ gasto.descripcion }}</h1>
-      <p class="text-body-secondary mb-0">{{ gasto.categoria }} · {{ gasto.fecha|date:"d/m/Y" }}</p>
+      <p class="text-body-secondary mb-0">{% include "componentes/categoria.html" with nombre=gasto.categoria.nombre only %} <span class="ms-1">{{ gasto.fecha|date:"d/m/Y" }}</span></p>
     </div>
+    <div class="detalle-total"><small class="text-body-secondary d-block">Importe del gasto · MXN</small><strong class="dinero">{{ gasto.importe_centavos|mxn }}</strong></div>
     {% if editar %}<a class="btn btn-outline-primary" href="{% url 'gastos:editar' organizacion.slug gasto.pk %}">Editar gasto</a>{% endif %}
   </header>
   <div class="row g-3">
     <section class="col-md-7">
       <div class="card rounded-4 p-3 h-100">
         <h2 class="h5">Reparto</h2>
-        <p><strong>{{ gasto.importe_centavos|mxn }} MXN</strong> · {{ gasto.get_modalidad_display }}</p>
-        <p class="text-break">Pagó {{ gasto.pagador.usuario.email }}</p>
+        <p class="text-body-secondary">{{ gasto.get_modalidad_display }}</p>
+        <div class="mb-3"><small class="d-block text-body-secondary mb-1">Pagó</small>{% include "componentes/persona.html" with persona=gasto.pagador.usuario correo=True only %}</div>
         <ul class="list-group list-group-flush">
           {% for reparto in repartos %}
             <li class="list-group-item d-flex flex-wrap justify-content-between gap-2">
-              <span class="text-break">{{ reparto.participante.usuario.email }}</span>
-              <strong>{{ reparto.importe_centavos|mxn }}</strong>
+              {% include "componentes/persona.html" with persona=reparto.participante.usuario only %}
+              <strong class="dinero">{{ reparto.importe_centavos|mxn }}</strong>
             </li>
           {% endfor %}
         </ul>
@@ -29,7 +30,7 @@
     {% if gasto.ticket %}
       <section class="col-md-5">
         <div class="card rounded-4 p-3 h-100">
-          <h2 class="h5">Ticket</h2>
+          <h2 class="h5">Comprobante</h2>
           {% if gasto.miniatura %}
             <div class="comprobante-marco"><img class="img-fluid rounded" src="{% url 'gastos:miniatura' organizacion.slug gasto.pk %}" alt="Miniatura del ticket"></div>
           {% endif %}
@@ -59,7 +60,7 @@
       {% for cambio in historial %}
         <li>
           <strong>{% if cambio.anterior %}{{ cambio.get_anterior_display }} → {% endif %}{{ cambio.get_nuevo_display }}</strong>
-          <div class="small text-body-secondary text-break">{{ cambio.actor.usuario.email }} · {{ cambio.fecha|date:"d/m/Y H:i" }}</div>
+          <div class="d-flex flex-wrap align-items-center gap-2 text-body-secondary small my-1">{% include "componentes/persona.html" with persona=cambio.actor.usuario only %}<time datetime="{{ cambio.fecha|date:"c" }}">{{ cambio.fecha|date:"d/m/Y H:i" }}</time></div>
           {% if cambio.comentario %}<p class="mb-0 text-break">{{ cambio.comentario }}</p>{% endif %}
         </li>
       {% endfor %}

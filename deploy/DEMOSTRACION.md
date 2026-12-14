@@ -95,7 +95,8 @@ cuenta distinta `sofiagtzh20@gmail.com` con su nombre de usuario Django.
 1. Abre `/`. Explica el problema en 30 segundos. Una persona adelanta dinero
    para renta o compras y la casa necesita saber cuánto corresponde a cada quien.
 2. Con **Sofía**, abre `/casas/` y entra a **Depa 304**. En el selector solo
-   debe aparecer Depa 304. Abrir `/o/casa-magnolia/` en ese perfil devuelve
+   debe aparecer la tarjeta de Depa 304 con su rol, saldo e integrantes, junto
+   con la tarjeta de registro. Abrir `/o/casa-magnolia/` en ese perfil devuelve
    **404** antes de aceptar la invitación.
 3. Con **Camila**, que solo pertenece a Magnolia, abre el gasto de pizza de
    Depa 304 en
@@ -116,7 +117,7 @@ cuenta distinta `sofiagtzh20@gmail.com` con su nombre de usuario Django.
    devolver **403**. En `/o/depa-laguna/categorias/`, su acceso como
    administradora se conserva. En Magnolia, Camila sí tiene acceso a categorías.
 6. Si el profesor pide ver aprobación de casas, una cuenta autenticada puede
-   usar **Registrar casa** desde `/casas/nueva/`. La nueva casa queda
+   abrir **Registrar otra casa** desde **Mis casas**. La nueva casa queda
    pendiente. En otro perfil, la cuenta de plataforma abre **Aprobar casas**
    y ejecuta **Aprobar organizaciones seleccionadas** en Django admin.
 
@@ -139,6 +140,13 @@ Completa categoría, fecha, importe, pagador, modalidad y participantes. Pulsa
 **Guardar gasto** y muestra el ticket en el detalle. Déjalo como borrador o
 anúlalo antes del pago de demostración. Para mostrar un archivo rechazado,
 intenta enviar un formato distinto antes de guardar un gasto válido.
+
+Para ensayar la administración de categorías, entra como administradora en una
+casa de práctica. Crea una categoría sin gastos, abre **Editar** y selecciona
+**Eliminar categoría → Confirmar eliminación**. En una categoría con gastos, la
+edición explica el bloqueo. Desmarca **Disponible para nuevos gastos** para
+desactivarla y vuelve a marcarlo para reactivarla. El detalle, los repartos y
+los comprobantes de los gastos existentes se conservan.
 
 ### Ensayo guiado con el borrador de Valeria
 

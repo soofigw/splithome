@@ -1,5 +1,5 @@
 {% extends "gastos/base.html" %}
-{% load crispy_forms_tags %}
+{% load crispy_forms_tags identidades %}
 {% block titulo %}Configuración · {{ organizacion.nombre }} · SplitHome{% endblock %}
 {% block contenido_casa %}
 <header class="pagina-cabecera resumen-cabecera">
@@ -8,7 +8,7 @@
 </header>
 <div class="resumen-grid">
   <section class="panel"><header class="panel-titulo"><h2>Datos generales</h2></header>
-    <p>Identificador <strong>{{ organizacion.slug }}</strong> · {{ organizacion.get_estado_display }}</p>
+    <p>Identificador <strong>{{ organizacion.slug }}</strong> · {% include "componentes/estado_casa.html" with casa=organizacion only %}</p>
     {% if casa_archivada %}<p>{{ organizacion.descripcion|default:"Sin descripción." }}</p>
     {% else %}
       <form method="post">{% csrf_token %}{{ datos|crispy }}<button class="btn btn-primary" name="accion" value="guardar">Guardar cambios</button></form>
@@ -22,7 +22,7 @@
       {% csrf_token %}<label class="form-label" for="destino">Nueva persona administradora</label>
       <select class="form-select mb-3" name="destino" id="destino" required>
         <option value="">Selecciona un integrante activo</option>
-        {% for miembro in integrantes %}<option value="{{ miembro.pk }}">{{ miembro.usuario.email }}</option>{% endfor %}
+        {% for miembro in integrantes %}<option value="{{ miembro.pk }}">{{ miembro.usuario|nombre_persona }}</option>{% endfor %}
       </select>
       <button class="btn btn-outline-primary" name="accion" value="transferir">Confirmar transferencia</button>
     </form>

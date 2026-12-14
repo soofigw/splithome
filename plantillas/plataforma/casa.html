@@ -19,7 +19,7 @@
 <section class="panel mb-3">
   <header class="panel-titulo"><h2>Cierre de la casa</h2></header>
   {% if pendiente %}
-    <p><strong>Solicitud pendiente</strong> de {{ pendiente.solicitada_por.email }} · {{ pendiente.solicitada_en|date:"d/m/Y H:i" }}</p>
+    <p><strong>Solicitud pendiente</strong> de {% firstof pendiente.solicitada_por.get_full_name pendiente.solicitada_por.email %} · {{ pendiente.solicitada_en|date:"d/m/Y H:i" }}</p>
     <p>{{ pendiente.motivo }}</p>
     {% url 'plataforma:resolver_cierre' casa.pk pendiente.pk 'archivar' as archivar %}
     {% url 'plataforma:resolver_cierre' casa.pk pendiente.pk 'eliminar' as eliminar_url %}
@@ -36,7 +36,7 @@
   {% endif %}
   {% for solicitud in cierres %}
     {% if solicitud.resuelta_en %}
-      <p class="mb-2"><strong>{{ solicitud.get_estado_display }}</strong> · {{ solicitud.resuelta_en|date:"d/m/Y H:i" }} · {{ solicitud.resuelta_por.email }}<br>{{ solicitud.resolucion }}</p>
+      <p class="mb-2"><strong>{{ solicitud.get_estado_display }}</strong> · {{ solicitud.resuelta_en|date:"d/m/Y H:i" }} · {% firstof solicitud.resuelta_por.get_full_name solicitud.resuelta_por.email %}<br>{{ solicitud.resolucion }}</p>
     {% endif %}
   {% endfor %}
 </section>

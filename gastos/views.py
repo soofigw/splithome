@@ -28,7 +28,10 @@ from .liquidaciones import (
 )
 from .models import Categoria, Gasto, Liquidacion
 from .saldos import membresias_con_saldo
-from .servicios import acciones_disponibles, cambiar_estado, guardar_categoria, guardar_gasto, puede_editar, salir_de_casa
+from .servicios import (
+    acciones_disponibles, cambiar_estado, eliminar_categoria, guardar_categoria, guardar_gasto, puede_editar,
+    salir_de_casa,
+)
 
 from .stripe_checkout import StripeDatosInvalidos, StripeNoDisponible, stripe_habilitado, verificar_evento
 
@@ -214,8 +217,10 @@ class VistaSaldos(VistaDeCasa, TemplateView):
     template_name = "gastos/saldos.html"
 
     def get_context_data(self, **kwargs):
+        saldos = list(membresias_con_saldo(self.organizacion).filter(activa=True))
         return super().get_context_data(
-            saldos=membresias_con_saldo(self.organizacion).filter(activa=True),
+            saldos=saldos,
+            saldo_personal=next((miembro.saldo for miembro in saldos if miembro.pk == self.membresia.pk), 0),
             **kwargs,
         )
 
@@ -393,6 +398,7 @@ class VistaFormularioCategoria(VistaDeCasa, FormView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["categoria"] = self.categoria
+        context["categoria_en_uso"] = self.categoria is not None and self.categoria.gasto_set.exists()
         return context
 
     def form_valid(self, form):
@@ -405,3 +411,16 @@ class VistaFormularioCategoria(VistaDeCasa, FormView):
             return self.form_invalid(form)
         messages.success(self.request, "Categoría guardada.")
         return redirect("gastos:categorias", slug=self.organizacion.slug)
+
+
+class VistaEliminarCategoria(VistaDeCasa, View):
+    solo_casa_activa = True
+
+    def post(self, request, slug, pk):
+        try:
+            eliminar_categoria(self.membresia, pk)
+        except ValidationError as error:
+            messages.warning(request, error.messages[0])
+            return redirect("gastos:categoria_editar", slug=slug, pk=pk)
+        messages.success(request, "Categoría eliminada.")
+        return redirect("gastos:categorias", slug=slug)

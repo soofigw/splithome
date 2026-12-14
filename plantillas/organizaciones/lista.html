@@ -1,27 +1,67 @@
-{% extends "_base.html" %}
+{% extends "_interior.html" %}
+{% load gastos_formatos %}
 {% block titulo %}Mis casas · SplitHome{% endblock %}
 {% block contenido %}
-  <header class="pagina-cabecera">
-    <div><p class="subtitulo">Tu espacio</p><h1>Mis casas</h1><p class="text-body-secondary mb-0">Elige la casa que quieres consultar.</p></div>
-    <a class="btn btn-primary" href="{% url 'organizaciones:registrar' %}">{% include "componentes/icono.html" with nombre="add" %} Registrar casa</a>
+  <header class="pagina-cabecera mis-casas-cabecera">
+    <div>
+      <p class="subtitulo">Mis casas</p>
+      <h1>{% if user.first_name %}Hola, {{ user.first_name }}{% else %}Mis casas{% endif %}</h1>
+      <p class="text-body-secondary mb-0">Consulta tus saldos y cambia entre las casas donde compartes gastos.</p>
+    </div>
   </header>
-  <div class="row g-3">
+  <div class="casas-grid">
     {% for membresia in membresias %}
-      <div class="col-12 col-sm-6 col-xl-4">
-        <article class="panel h-100 selector-casa d-flex flex-column">
-          <div class="d-flex align-items-center justify-content-between gap-3 mb-3">
-            {% include "componentes/avatar.html" with etiqueta=membresia.organizacion.nombre %}
-            <span class="badge estado {% if membresia.organizacion.estado == 'aprobada' %}estado-aprobado{% else %}estado-revision{% endif %}">{{ membresia.organizacion.get_estado_display }}</span>
+      {% with casa=membresia.organizacion %}
+        <article class="casa-tarjeta">
+          <header class="casa-tarjeta-cabecera">
+            <div class="casa-tarjeta-marca">
+              <span class="casa-icono">{% include "componentes/icono.html" with nombre="home" %}</span>
+              {% include "componentes/estado_casa.html" with casa=casa only %}
+            </div>
+            <h2>{{ casa.nombre }}</h2>
+            <span class="casa-tarjeta-rol">{% include "componentes/icono.html" with nombre="users" %} {{ membresia.get_rol_display }}</span>
+          </header>
+          <div class="casa-tarjeta-cuerpo">
+            {% if casa.estado == 'aprobada' %}
+              <div class="casa-tarjeta-datos">
+                <div class="saldo-breve">
+                  <span>Mi saldo actual</span>
+                  <strong class="dinero{% if membresia.saldo_personal < 0 %} saldo-deuda{% elif membresia.saldo_personal > 0 %} saldo-favor{% endif %}">{{ membresia.saldo_personal|mxn_signo }}</strong>
+                  <small>{% if membresia.saldo_personal < 0 %}Por pagar{% elif membresia.saldo_personal > 0 %}A favor{% else %}Al día{% endif %} · MXN</small>
+                </div>
+                <div class="casa-tarjeta-equipo">
+                  <ul class="avatar-grupo list-unstyled" aria-label="Integrantes de {{ casa.nombre }}">
+                    {% for integrante in casa.avatares_selector %}
+                      <li>{% include "componentes/avatar_persona.html" with persona=integrante.usuario only %}<span class="visually-hidden">{% firstof integrante.usuario.get_full_name integrante.usuario.email %}</span></li>
+                    {% endfor %}
+                  </ul>
+                  <small>{{ membresia.total_integrantes }} integrante{{ membresia.total_integrantes|pluralize }}</small>
+                </div>
+              </div>
+              <a class="btn btn-primary casa-tarjeta-abrir" href="{% url 'organizaciones:detalle' casa.slug %}">Abrir casa<span class="visually-hidden"> {{ casa.nombre }}</span>{% include "componentes/icono.html" with nombre="arrow" %}</a>
+            {% elif casa.estado == 'archivada' %}
+              <p class="text-body-secondary">Sus cuentas e historial están disponibles en modo de solo lectura.</p>
+              <a class="btn btn-outline-primary casa-tarjeta-abrir" href="{% url 'organizaciones:detalle' casa.slug %}">Abrir casa<span class="visually-hidden"> {{ casa.nombre }}</span>{% include "componentes/icono.html" with nombre="arrow" %}</a>
+            {% else %}
+              <p class="text-body-secondary mb-0">{% if casa.estado == 'pendiente' %}Podrás entrar cuando se apruebe la solicitud.{% elif casa.estado == 'suspendida' %}El acceso está pausado mientras la casa permanezca suspendida.{% else %}La solicitud de registro fue rechazada.{% endif %}</p>
+            {% endif %}
           </div>
-          <h2 class="h5 text-break">{{ membresia.organizacion.nombre }}</h2>
-          <p class="text-body-secondary">{{ membresia.get_rol_display }}</p>
-          {% if membresia.organizacion.estado == "aprobada" or membresia.organizacion.estado == "archivada" %}
-            <div class="selector-casa-acciones mt-auto"><a class="btn btn-outline-primary" href="{% url 'organizaciones:detalle' membresia.organizacion.slug %}">Abrir casa {% include "componentes/icono.html" with nombre="arrow" %}</a></div>
-          {% endif %}
         </article>
-      </div>
+      {% endwith %}
     {% empty %}
-      <div class="col"><section class="panel estado-vacio">Aún no tienes casas. Registra una o acepta una invitación desde tu correo.</section></div>
+      <section class="panel casas-vacio">
+        {% include "componentes/estado_vacio.html" with icono="home" titulo="Aún no tienes casas" texto="Registra una casa para empezar o acepta una invitación que hayas recibido por correo." only %}
+      </section>
     {% endfor %}
+    <a class="casa-tarjeta-nueva" href="{% url 'organizaciones:registrar' %}">
+      <span class="casa-tarjeta-nueva-iconos" aria-hidden="true">
+        <span class="casa-icono">{% include "componentes/icono.html" with nombre="add" %}</span>
+        <span class="casa-tarjeta-flecha">{% include "componentes/icono.html" with nombre="arrow" %}</span>
+      </span>
+      <span class="casa-tarjeta-nueva-texto">
+        <strong>{% if membresias %}Registrar otra casa{% else %}Registrar una casa{% endif %}</strong>
+        <span>Organiza los gastos de un nuevo grupo.</span>
+      </span>
+    </a>
   </div>
 {% endblock %}

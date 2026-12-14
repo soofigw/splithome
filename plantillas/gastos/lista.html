@@ -7,7 +7,7 @@
     {% if not casa_archivada %}<a class="btn btn-primary" href="{% url 'gastos:nuevo' organizacion.slug %}">{% include "componentes/icono.html" with nombre="add" %} Nuevo gasto</a>{% endif %}
   </div>
   <form method="get" class="card filtros-gastos p-3 mb-3" aria-label="Filtros de gastos">
-    <h2>Filtros</h2>
+    <h2>Buscar y filtrar</h2>
     <div class="row">
       {% for campo in filtros %}
         <div class="col-sm-6 col-lg-4">{{ campo|as_crispy_field }}</div>
@@ -25,14 +25,14 @@
         {% for gasto in gastos %}
           <tr role="row">
             <td role="cell"><a href="{% url 'gastos:detalle' organizacion.slug gasto.pk %}">{{ gasto.descripcion }}</a>
-                <div class="small text-body-secondary">{{ gasto.categoria.nombre }}</div></td>
-            <td role="cell" data-label="Pagador">{{ gasto.pagador.usuario.email }}</td>
+                <div class="small text-body-secondary mt-1">{% include "componentes/categoria.html" with nombre=gasto.categoria.nombre only %}</div></td>
+            <td role="cell" data-label="Pagador">{% include "componentes/persona.html" with persona=gasto.pagador.usuario correo=True only %}</td>
             <td role="cell" data-label="Fecha" class="text-nowrap">{{ gasto.fecha|date:"d/m/Y" }}</td>
             <td role="cell" data-label="Estado">{% include "gastos/estado.html" %}</td>
-            <td role="cell" data-label="Importe MXN" class="text-end text-nowrap">{{ gasto.importe_centavos|mxn }}</td>
+            <td role="cell" data-label="Importe MXN" class="text-end fw-semibold dinero">{{ gasto.importe_centavos|mxn }}</td>
           </tr>
         {% empty %}
-          <tr role="row"><td role="cell" colspan="5">No hay gastos con estos filtros.</td></tr>
+          <tr role="row"><td role="cell" colspan="5">{% include "componentes/estado_vacio.html" with icono="receipt" titulo="No hay gastos con estos filtros." texto="Cambia la búsqueda o limpia los filtros." only %}</td></tr>
         {% endfor %}
       </tbody>
     </table>
