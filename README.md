@@ -131,6 +131,13 @@ nuevamente conservan los datos. Pasa `SPLITHOME_DEMO_PASSWORD` con al menos 12
 caracteres por el entorno al ejecutarlos por primera vez. El procedimiento de entrada
 sin eco está en la [guía de OCI](deploy/OCI.md#actualizar-una-instalación-existente-y-cargar-roomies).
 
+Ejecuta `python manage.py actualizar_demo_depa304` después de cargar Roomies
+para preparar el escenario principal. El comando conserva IDs, slugs,
+contraseñas, invitaciones y liquidaciones existentes. Consulta la
+[guía de demostración](deploy/DEMOSTRACION.md) para comprobar y aplicar las
+identidades con `reconciliar_sofia_demo` y ensayar la exposición.
+
+
 ## Stripe
 
 Usa las variables `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` y `SPLITHOME_URL`
@@ -141,7 +148,7 @@ CLI en local o el del destino HTTPS en OCI. Consulta la
 
 ## Pruebas
 
-La suite incluye **121 pruebas** con PostgreSQL y una base de pruebas separada.
+La suite incluye **140 pruebas** con PostgreSQL y una base de pruebas separada.
 Cubre roles, permisos por objeto, aislamiento, repartos, estados, saldos, Webhook
 simulado, archivos, filtros, exportación, caché e idempotencia concurrente. Los
 presupuestos de consultas incluyen el panel, gastos, integrantes, saldos,
