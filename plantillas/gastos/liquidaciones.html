@@ -35,16 +35,16 @@
       </section>
     {% endwith %}
   {% endif %}
-  <h2 class="h5">Propuesta de liquidación</h2>
-  <div class="card rounded-4 table-responsive mb-4">
-    <table class="table align-middle mb-0">
-      <thead><tr><th scope="col">Paga</th><th scope="col">Recibe</th><th scope="col" class="text-end">MXN</th><th scope="col">Acción</th></tr></thead>
-      <tbody>
+  <h2 class="pagina-titulo-secundario" id="liquidaciones-propuestas">Propuesta de liquidación</h2>
+  <div class="card table-responsive mb-4" tabindex="0" role="region" aria-labelledby="liquidaciones-propuestas">
+    <table class="table tabla-adaptable align-middle mb-0" role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Paga</th><th role="columnheader" scope="col">Recibe</th><th role="columnheader" scope="col" class="text-end">MXN</th><th role="columnheader" scope="col">Acción</th></tr></thead>
+      <tbody role="rowgroup">
         {% for opcion in opciones %}
           {% with pago=opcion.pago %}
-            <tr><td>{{ pago.deudor.usuario.email }}</td><td>{{ pago.acreedor.usuario.email }}</td>
-              <td class="text-end text-nowrap fw-semibold">{{ pago.importe_centavos|mxn }}</td>
-              <td>
+            <tr role="row"><td role="cell" data-label="Paga">{{ pago.deudor.usuario.email }}</td><td role="cell" data-label="Recibe">{{ pago.acreedor.usuario.email }}</td>
+              <td role="cell" data-label="Importe MXN" class="text-end text-nowrap fw-semibold">{{ pago.importe_centavos|mxn }}</td>
+              <td role="cell" data-label="Acción">
                 {% if membresia_actual.pk == pago.deudor.pk and not liquidacion_abierta %}
                   {% if 'manual' in opcion.metodos %}
                     <form method="post" action="{% url 'gastos:iniciar_pago' organizacion.slug %}">
@@ -74,23 +74,23 @@
             </tr>
           {% endwith %}
         {% empty %}
-          <tr><td colspan="4">Todos los saldos están en cero.</td></tr>
+          <tr role="row"><td role="cell" colspan="4">Todos los saldos están en cero.</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
-  <h2 class="h5">Historial</h2>
-  <div class="card rounded-4 table-responsive">
-    <table class="table align-middle mb-0">
-      <thead><tr><th scope="col">Fecha</th><th scope="col">Paga</th><th scope="col">Recibe</th><th scope="col">Método</th><th scope="col">Estado</th><th class="text-end" scope="col">MXN</th></tr></thead>
-      <tbody>
+  <h2 class="pagina-titulo-secundario" id="liquidaciones-historial">Historial</h2>
+  <div class="card table-responsive" tabindex="0" role="region" aria-labelledby="liquidaciones-historial">
+    <table class="table tabla-adaptable align-middle mb-0" role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Fecha</th><th role="columnheader" scope="col">Paga</th><th role="columnheader" scope="col">Recibe</th><th role="columnheader" scope="col">Método</th><th role="columnheader" scope="col">Estado</th><th class="text-end" scope="col">MXN</th></tr></thead>
+      <tbody role="rowgroup">
         {% for registro in historial %}
-          <tr><td class="text-nowrap">{{ registro.creada_en|date:"d/m/Y" }}</td>
-              <td>{{ registro.deudor.usuario.email }}</td><td>{{ registro.acreedor.usuario.email }}</td>
-              <td>{{ registro.get_metodo_display }}</td><td>{% include "gastos/estado_liquidacion.html" with pago=registro %}</td>
-              <td class="text-end text-nowrap">{{ registro.importe_centavos|mxn }}</td></tr>
+          <tr role="row"><td role="cell" class="text-nowrap">{{ registro.creada_en|date:"d/m/Y" }}</td>
+              <td role="cell" data-label="Paga">{{ registro.deudor.usuario.email }}</td><td role="cell" data-label="Recibe">{{ registro.acreedor.usuario.email }}</td>
+              <td role="cell" data-label="Método">{{ registro.get_metodo_display }}</td><td role="cell" data-label="Estado">{% include "gastos/estado_liquidacion.html" with pago=registro %}</td>
+              <td role="cell" data-label="Importe MXN" class="text-end text-nowrap">{{ registro.importe_centavos|mxn }}</td></tr>
         {% empty %}
-          <tr><td colspan="6">Aún no hay liquidaciones registradas.</td></tr>
+          <tr role="row"><td role="cell" colspan="6">Aún no hay liquidaciones registradas.</td></tr>
         {% endfor %}
       </tbody>
     </table>

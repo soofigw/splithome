@@ -2,14 +2,14 @@
 {% load gastos_formatos %}
 {% block titulo %}{{ gasto.descripcion }} · SplitHome{% endblock %}
 {% block contenido_casa %}
-  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+  <header class="pagina-cabecera">
     <div>
       {% include "gastos/estado.html" %}
       <h1 class="h2 text-break">{{ gasto.descripcion }}</h1>
       <p class="text-body-secondary mb-0">{{ gasto.categoria }} · {{ gasto.fecha|date:"d/m/Y" }}</p>
     </div>
     {% if editar %}<a class="btn btn-outline-primary" href="{% url 'gastos:editar' organizacion.slug gasto.pk %}">Editar gasto</a>{% endif %}
-  </div>
+  </header>
   <div class="row g-3">
     <section class="col-md-7">
       <div class="card rounded-4 p-3 h-100">
@@ -31,7 +31,7 @@
         <div class="card rounded-4 p-3 h-100">
           <h2 class="h5">Ticket</h2>
           {% if gasto.miniatura %}
-            <img class="img-fluid rounded mb-3 align-self-start" src="{% url 'gastos:miniatura' organizacion.slug gasto.pk %}" alt="Miniatura del ticket">
+            <div class="comprobante-marco"><img class="img-fluid rounded" src="{% url 'gastos:miniatura' organizacion.slug gasto.pk %}" alt="Miniatura del ticket"></div>
           {% endif %}
           <a href="{% url 'gastos:ticket' organizacion.slug gasto.pk %}">Descargar ticket</a>
         </div>

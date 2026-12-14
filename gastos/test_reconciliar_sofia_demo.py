@@ -61,7 +61,10 @@ class PruebasReconciliarSofia(TestCase):
         EventoStripe.objects.create(
             liquidacion=fallida, identificador="evt_historial_reconciliar", tipo="checkout.session.async_payment_failed",
         )
-        antes = dict(membresias_con_saldo(self.depa).values_list("pk", "saldo"))
+        miembros_antes = list(membresias_con_saldo(self.depa))
+        antes = {miembro.pk: miembro.saldo for miembro in miembros_antes}
+        deudas_antes = {miembro.usuario.username: -miembro.saldo for miembro in miembros_antes if miembro.saldo < 0}
+        self.assertEqual(set(deudas_antes), {"roomie-valeria", "roomie-diego"})
         antes[su_membresia.pk] += antes.pop(self.legado.pk)
         invitacion = Invitacion.objects.get(correo=self.correo)
         snapshots = {
@@ -90,7 +93,7 @@ class PruebasReconciliarSofia(TestCase):
         self.assertEqual(dict(membresias_con_saldo(self.depa).values_list("pk", "saldo")), antes)
         pagos = proponer_liquidaciones(list(membresias_con_saldo(self.depa)))
         self.assertEqual({p.acreedor.pk for p in pagos}, {su_membresia.pk})
-        self.assertEqual({p.importe_centavos for p in pagos}, {485962, 86995})
+        self.assertEqual({p.deudor.usuario.username: p.importe_centavos for p in pagos}, deudas_antes)
         for modelo, filas in esperados.items():
             self.assertEqual(list(modelo.objects.order_by("pk").values()), filas)
         self.assertEqual(Gasto.objects.filter(organizacion=self.depa).count(), 37)

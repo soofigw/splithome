@@ -3,18 +3,18 @@
 {% block titulo %}Saldos · SplitHome{% endblock %}
 {% block contenido_casa %}
   <div class="pagina-cabecera">
-    <h1 class="h2 mb-0">Saldos</h1>
+    <div><p class="subtitulo">{{ organizacion.nombre }}</p><h1>Saldos</h1><p class="text-body-secondary mb-0">Importes a favor y deudas de cada integrante.</p></div>
     <a class="btn btn-primary" href="{% url 'gastos:liquidaciones' organizacion.slug %}">{% include "componentes/icono.html" with nombre="transfer" %} Ver propuesta de liquidación</a>
   </div>
-  <div class="card rounded-4 table-responsive">
-    <table class="table align-middle mb-0">
-      <thead><tr><th scope="col">Integrante</th><th scope="col">Situación</th><th scope="col" class="text-end">Saldo MXN</th></tr></thead>
-      <tbody>
+  <div class="card table-responsive" tabindex="0" role="region" aria-label="Saldos por integrante">
+    <table class="table tabla-adaptable align-middle mb-0" role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Integrante</th><th role="columnheader" scope="col">Situación</th><th role="columnheader" scope="col" class="text-end">Saldo MXN</th></tr></thead>
+      <tbody role="rowgroup">
         {% for miembro in saldos %}
-          <tr>
-            <td>{{ miembro.usuario.email }}</td>
-            <td>{% if miembro.saldo < 0 %}Debe pagar{% elif miembro.saldo > 0 %}Le deben{% else %}En cero{% endif %}</td>
-            <td class="text-end text-nowrap fw-semibold">{{ miembro.saldo|mxn }}</td>
+          <tr role="row">
+            <td role="cell"><div class="identidad">{% include "componentes/avatar.html" with etiqueta=miembro.usuario.email %}<span>{{ miembro.usuario.email }}</span></div></td>
+            <td role="cell" data-label="Situación">{% if miembro.saldo < 0 %}<span class="estado estado-revision badge">Debe pagar</span>{% elif miembro.saldo > 0 %}<span class="estado estado-aprobado badge">Le deben</span>{% else %}<span class="estado badge">En cero</span>{% endif %}</td>
+            <td role="cell" data-label="Saldo MXN" class="text-end text-nowrap fw-semibold{% if miembro.saldo < 0 %} saldo-deuda{% elif miembro.saldo > 0 %} saldo-favor{% endif %}">{{ miembro.saldo|mxn }}</td>
           </tr>
         {% endfor %}
       </tbody>

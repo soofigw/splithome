@@ -1,14 +1,18 @@
 {% extends "gastos/base.html" %}
 {% load gastos_formatos crispy_forms_tags %}
 {% block titulo %}{{ organizacion.nombre }} · SplitHome{% endblock %}
+{% block clase_contenido_casa %} casa-resumen{% endblock %}
 {% block contenido_casa %}
-  <header class="pagina-cabecera">
+  <header class="pagina-cabecera resumen-cabecera">
     <div>
       <p class="subtitulo">Resumen financiero</p>
       <h1>{{ organizacion.nombre }}</h1>
       <p class="text-body-secondary mb-0">Consulta los gastos y las cuentas de esta casa.</p>
     </div>
-    <a class="btn btn-primary" href="{% url 'gastos:nuevo' organizacion.slug %}">{% include "componentes/icono.html" with nombre="add" %} Nuevo gasto</a>
+    <div class="d-flex flex-wrap gap-2">
+      <a class="btn btn-outline-primary" href="{% url 'gastos:saldos' organizacion.slug %}">Ver saldos</a>
+      <a class="btn btn-primary" href="{% url 'gastos:nuevo' organizacion.slug %}">{% include "componentes/icono.html" with nombre="add" %} Nuevo gasto</a>
+    </div>
   </header>
 
   <form method="get" class="periodo-form panel">
@@ -29,7 +33,10 @@
       </article>
       <article class="indicador">
         <span class="indicador-icono">{% include "componentes/icono.html" with nombre="transfer" %}</span>
-        <div><p>Mi saldo actual</p><strong>{{ resumen.debo|mxn }}</strong><small>Debo · Me deben {{ resumen.me_deben|mxn }}</small></div>
+        <div class="saldo-resumen"><p>Mi saldo actual</p>
+          <div><small>Debo</small><strong class="saldo-deuda">{{ resumen.debo|mxn }}</strong></div>
+          <div><small>A favor</small><strong class="saldo-favor">{{ resumen.me_deben|mxn }}</strong></div>
+        </div>
       </article>
       <article class="indicador">
         <span class="indicador-icono">{% include "componentes/icono.html" with nombre="users" %}</span>

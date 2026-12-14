@@ -1,14 +1,33 @@
 {% extends "_base.html" %}
+{% load static %}
 {% block titulo %}{% block head_title %}{% endblock head_title %} · SplitHome{% endblock titulo %}
+{% block clase_pagina %} class="pagina-bosque pagina-cuenta"{% endblock %}
+{% block fondo_pagina %}{% include "componentes/nieve.html" %}{% endblock %}
 {% block contenido %}
+  {% with vista=request.resolver_match.url_name %}
   <div class="cuenta-layout">
     <aside class="cuenta-guia">
-      <span class="indicador-icono">{% include "componentes/icono.html" with nombre="lock" %}</span>
-      <h2>Tu cuenta de SplitHome</h2>
-      <p>Usa un correo verificado para entrar a tus casas y aceptar invitaciones.</p>
+      <div class="cuenta-guia-texto">
+        <div class="cuenta-marca"><img src="{% static 'img/logo.svg' %}" alt="" width="36" height="36"> SplitHome</div>
+        {% if vista == 'account_signup' %}
+          <h2>Empieza por tu casa.</h2>
+          <p>Con tu correo verificado puedes crear una casa o aceptar una invitación.</p>
+        {% elif vista == 'account_reset_password' or vista == 'account_reset_password_done' or vista == 'account_reset_password_from_key' %}
+          <h2>Recupera el acceso.</h2>
+          <p>Usa el correo asociado a tu cuenta para restablecer tu contraseña.</p>
+        {% elif vista == 'account_confirm_email' or vista == 'account_email_verification_sent' %}
+          <h2>Verifica tu correo.</h2>
+          <p>La verificación te permite aceptar invitaciones y entrar a tus casas.</p>
+        {% else %}
+          <h2>Tus cuentas, al día.</h2>
+          <p>Entra para consultar tus gastos, saldos y liquidaciones.</p>
+        {% endif %}
+      </div>
     </aside>
     <section class="cuenta-panel">
       {% block content %}{% endblock content %}
     </section>
   </div>
+  {% endwith %}
 {% endblock %}
+{% block scripts %}<script src="{% static 'js/nieve.js' %}" defer></script>{% endblock %}

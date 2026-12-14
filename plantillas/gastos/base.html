@@ -2,7 +2,7 @@
 {% block contenido %}
   <div class="casa-layout">
     {% include "gastos/navegacion.html" %}
-    <div class="casa-contenido">
+    <div class="casa-contenido{% block clase_contenido_casa %}{% endblock %}">
       {% block contenido_casa %}{% endblock %}
     </div>
   </div>

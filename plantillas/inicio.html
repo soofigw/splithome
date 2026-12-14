@@ -1,31 +1,81 @@
 {% extends "_base.html" %}
+{% load static %}
 {% block titulo %}SplitHome · Gastos compartidos{% endblock %}
+{% block clase_pagina %} class="pagina-bosque pagina-portada"{% endblock %}
+{% block fondo_pagina %}{% include "componentes/nieve.html" %}{% endblock %}
 {% block contenido %}
-  <section class="portada">
+  <section class="portada" aria-labelledby="portada-titulo">
     <div class="portada-contenido">
-      <p class="subtitulo">Gastos compartidos</p>
-      <h1>Tu casa,<br>cuentas claras.</h1>
-      <p class="portada-intro">Registra lo que pagas, reparte cada gasto y consulta quién debe cuánto en tu casa.</p>
-      <div class="d-flex flex-wrap gap-2">
+      <p class="subtitulo">{% include "componentes/icono.html" with nombre="home" %} Gastos compartidos</p>
+      <h1 id="portada-titulo">Cuentas claras.<br><em>Mejor convivencia.</em></h1>
+      <p class="portada-intro">Registra lo que paga cada persona, reparte los gastos y cierra las cuentas de tu casa en un solo lugar.</p>
+      <div class="portada-acciones">
         {% if user.is_authenticated %}
           <a class="btn btn-primary" href="{% url 'organizaciones:lista' %}">Ver mis casas {% include "componentes/icono.html" with nombre="arrow" %}</a>
           <span class="visually-hidden">Sesión de {{ user.email }}</span>
         {% else %}
           <a class="btn btn-primary" href="{% url 'account_signup' %}">Crear cuenta {% include "componentes/icono.html" with nombre="arrow" %}</a>
-          <a class="btn btn-outline-primary" href="{% url 'account_login' %}">Iniciar sesión</a>
         {% endif %}
+        <a class="btn btn-outline-primary" href="#como-funciona">Cómo funciona</a>
       </div>
-      <p class="portada-casas" data-casas-aprobadas="{{ casas_aprobadas }}">{% include "componentes/icono.html" with nombre="home" %} {{ casas_aprobadas }} casa{{ casas_aprobadas|pluralize }} aprobada{{ casas_aprobadas|pluralize }} en SplitHome</p>
+      <p class="portada-casas" data-casas-aprobadas="{{ casas_aprobadas }}">{% include "componentes/icono.html" with nombre="users" %} {{ casas_aprobadas }} casa{{ casas_aprobadas|pluralize }} aprobada{{ casas_aprobadas|pluralize }} en SplitHome</p>
     </div>
-    <div class="portada-guia">
-      <section class="portada-pasos" aria-labelledby="como-funciona">
-        <h2 id="como-funciona">Cómo funciona</h2>
-        <ol>
-          <li><span>{% include "componentes/icono.html" with nombre="users" %}</span><div><strong>Crea tu casa</strong><p>Invita a las personas con quienes compartes gastos.</p></div></li>
-          <li><span>{% include "componentes/icono.html" with nombre="receipt" %}</span><div><strong>Reparte los gastos</strong><p>Divide por partes iguales, porcentajes o montos exactos.</p></div></li>
-          <li><span>{% include "componentes/icono.html" with nombre="transfer" %}</span><div><strong>Consulta el saldo</strong><p>Ve cuánto te corresponde y revisa las liquidaciones de prueba.</p></div></li>
-        </ol>
-      </section>
+    <section class="vista-producto" aria-label="Ejemplo de resumen financiero">
+      <header class="vista-producto-cabecera">
+        <div class="vista-producto-casa"><span>{% include "componentes/icono.html" with nombre="home" %}</span><div><strong>Casa compartida</strong><small>Resumen financiero</small></div></div>
+        <span class="vista-producto-ejemplo">Datos ilustrativos</span>
+      </header>
+      <div class="vista-producto-cuerpo">
+        <div class="vista-producto-metricas">
+          <div><span>Gastos del mes</span><strong>$8,450.00</strong><small>MXN</small></div>
+          <div><span>Saldo a favor</span><strong>$320.00</strong><small>MXN</small></div>
+        </div>
+        <div class="vista-producto-grafica">
+          <strong>Gastos por semana</strong>
+          <div class="vista-producto-barras" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <div class="vista-producto-eje" aria-hidden="true"><span>Semana 1</span><span>Semana 2</span><span>Semana 3</span><span>Semana 4</span></div>
+        </div>
+        <div class="vista-producto-pago">
+          <span class="indicador-icono">{% include "componentes/icono.html" with nombre="transfer" %}</span>
+          <div><strong>Liquidación propuesta</strong><small>Ejemplo de un pago entre integrantes</small></div>
+          <strong>$320.00</strong>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section class="portada-pasos portada-seccion" id="como-funciona" aria-labelledby="pasos-titulo">
+    <div class="portada-seccion-cabecera"><h2 id="pasos-titulo">De la compra al saldo.</h2><p>Tres pasos para organizar las cuentas de tu casa.</p></div>
+    <ol>
+      <li><span>{% include "componentes/icono.html" with nombre="users" %}</span><div><strong>Crea tu casa</strong><p>Invita a las personas con quienes compartes gastos.</p></div></li>
+      <li><span>{% include "componentes/icono.html" with nombre="receipt" %}</span><div><strong>Registra y reparte</strong><p>Divide por partes iguales, porcentajes o montos exactos.</p></div></li>
+      <li><span>{% include "componentes/icono.html" with nombre="transfer" %}</span><div><strong>Revisa quién debe a quién</strong><p>Consulta los saldos y las propuestas de liquidación.</p></div></li>
+    </ol>
+  </section>
+
+  <section class="portada-seccion" id="funciones" aria-labelledby="funciones-titulo">
+    <div class="portada-seccion-cabecera"><h2 id="funciones-titulo">Toda la información en su lugar.</h2></div>
+    <div class="funciones-grid">
+      <article class="panel"><span class="indicador-icono">{% include "componentes/icono.html" with nombre="receipt" %}</span><h3>Gastos con comprobante</h3><p>Guarda el ticket junto al gasto y consulta el historial de cambios.</p></article>
+      <article class="panel"><span class="indicador-icono">{% include "componentes/icono.html" with nombre="dashboard" %}</span><h3>Un resumen que puedes filtrar</h3><p>Revisa importes por periodo, categoría e integrante, o expórtalos a CSV.</p></article>
+      <article class="panel"><span class="indicador-icono">{% include "componentes/icono.html" with nombre="wallet" %}</span><h3>Saldos y liquidaciones</h3><p>Distingue lo que pagaste de lo que te corresponde y consulta los pagos registrados.</p></article>
     </div>
   </section>
+
+  <section class="portada-privacidad portada-seccion" aria-labelledby="privacidad-titulo">
+    <div><span class="indicador-icono">{% include "componentes/icono.html" with nombre="lock" %}</span><h2 id="privacidad-titulo">Cada casa, su propio espacio.</h2></div>
+    <ul><li>El acceso se controla por membresía y rol.</li><li>Los comprobantes solo están disponibles para la casa correspondiente.</li><li>El historial muestra quién hizo cada cambio y cuándo.</li></ul>
+  </section>
+
+  <section class="portada-cierre portada-seccion" aria-labelledby="cierre-titulo">
+    <h2 id="cierre-titulo">Organiza las cuentas de tu casa.</h2>
+    {% if user.is_authenticated %}
+      <a class="btn btn-primary" href="{% url 'organizaciones:lista' %}">Ver mis casas {% include "componentes/icono.html" with nombre="arrow" %}</a>
+    {% else %}
+      <a class="btn btn-primary" href="{% url 'account_signup' %}">Crear cuenta {% include "componentes/icono.html" with nombre="arrow" %}</a>
+    {% endif %}
+  </section>
 {% endblock %}
+{% block scripts %}<script src="{% static 'js/nieve.js' %}" defer></script>{% endblock %}

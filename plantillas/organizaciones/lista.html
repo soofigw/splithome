@@ -8,7 +8,7 @@
   <div class="row g-3">
     {% for membresia in membresias %}
       <div class="col-12 col-sm-6 col-xl-4">
-        <article class="panel h-100 selector-casa">
+        <article class="panel h-100 selector-casa d-flex flex-column">
           <div class="d-flex align-items-center justify-content-between gap-3 mb-3">
             {% include "componentes/avatar.html" with etiqueta=membresia.organizacion.nombre %}
             <span class="badge estado {% if membresia.organizacion.estado == 'aprobada' %}estado-aprobado{% else %}estado-revision{% endif %}">{{ membresia.organizacion.get_estado_display }}</span>
@@ -16,7 +16,7 @@
           <h2 class="h5 text-break">{{ membresia.organizacion.nombre }}</h2>
           <p class="text-body-secondary">{{ membresia.get_rol_display }}</p>
           {% if membresia.organizacion.estado == "aprobada" %}
-            <a class="btn btn-outline-primary" href="{% url 'organizaciones:detalle' membresia.organizacion.slug %}">Abrir casa {% include "componentes/icono.html" with nombre="arrow" %}</a>
+            <div class="selector-casa-acciones mt-auto"><a class="btn btn-outline-primary" href="{% url 'organizaciones:detalle' membresia.organizacion.slug %}">Abrir casa {% include "componentes/icono.html" with nombre="arrow" %}</a></div>
           {% endif %}
         </article>
       </div>
