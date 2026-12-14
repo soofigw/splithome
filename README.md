@@ -13,13 +13,18 @@ individual de Desarrollo Web Full Stack II, tema 31.
 - **Mis casas** muestra el rol, el saldo personal y una vista previa de integrantes
   de las casas aprobadas. Las pantallas interiores usan nombres, avatares con iniciales
   y colores estables. La portada pública mantiene su diseño y recursos propios.
+- **Mi perfil** permite editar el nombre y los apellidos, consultar si el correo de
+  acceso está verificado y abrir el formulario de cambio de contraseña.
 - Gastos con categoría, fecha, pagador, participantes, ticket privado y miniatura.
   La interfaz admite partes iguales, porcentajes y montos exactos.
 - Gastos en **Borrador**, **En revisión**, **Devuelto**, **Aprobado** y **Anulado**.
   El historial guarda estado anterior, estado nuevo, actor, fecha y comentario.
 - Saldos por integrante, propuesta con hasta `n−1` pagos para `n` saldos pendientes
   e historial de liquidaciones.
-- Panel por mes y año con gastos por categoría e integrante y evolución mensual.
+- Panel por mes y año con una dona de gastos aprobados por categoría y una comparación
+  del total pagado con la parte asignada de cada integrante. La tabla muestra la
+  diferencia del periodo junto al saldo vigente, que incluye todos los gastos
+  aprobados y las liquidaciones confirmadas.
   La exportación CSV por casa y periodo conserva estados y modalidades, usa UTF-8 con
   BOM y neutraliza fórmulas en campos de texto.
 - Stripe Checkout **exclusivamente en modo de prueba** con tarjeta y OXXO en MXN.
@@ -185,7 +190,7 @@ incompatibilidad de ese estado con la restricción anterior.
 
 ## Pruebas
 
-La suite incluye **186 pruebas** con PostgreSQL y una base de pruebas separada.
+La suite incluye **196 pruebas** con PostgreSQL y una base de pruebas separada.
 Cubre roles, permisos por objeto, aislamiento, repartos, estados, saldos, Webhook
 simulado, archivos, filtros, exportación, caché e idempotencia concurrente. Los
 presupuestos de consultas incluyen el panel, gastos, integrantes, saldos,

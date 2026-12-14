@@ -8,6 +8,29 @@ from .tests import BaseGastos
 
 
 class PruebasPresentacion(BaseGastos):
+    def test_editar_perfil_actualiza_los_nombres_en_pantallas_con_historial(self):
+        gasto = self.crear_gasto(
+            self.m_miembro, pagador_id=self.m_miembro.pk,
+            participantes=[(self.m_miembro.pk, None), (self.m_tercero.pk, None)],
+        )
+        self.aprobar(gasto, self.m_miembro)
+        self.client.force_login(self.miembro)
+        perfil = reverse("cuentas:perfil")
+        self.assertRedirects(self.client.post(perfil, {"first_name": "Valeria", "last_name": "Martínez"}), perfil)
+        for ruta in (
+            reverse("organizaciones:integrantes", args=[self.casa.slug]),
+            reverse("organizaciones:detalle", args=[self.casa.slug]) + "?anio=2026",
+            self.url("lista"), self.url("detalle", gasto.pk), self.url("saldos"), self.url("liquidaciones"),
+        ):
+            with self.subTest(ruta=ruta):
+                respuesta = self.client.get(ruta)
+                # El nombre debe estar en el contenido, además del menú de la sesión.
+                self.assertGreaterEqual(respuesta.content.decode().count("Valeria Martínez"), 2)
+        gasto.refresh_from_db()
+        self.assertEqual(gasto.pagador_id, self.m_miembro.pk)
+        self.assertTrue(gasto.repartos.filter(participante=self.m_miembro).exists())
+        self.assertTrue(gasto.historial.filter(actor=self.m_miembro).exists())
+
     def test_selector_muestra_un_solo_enlace_de_registro_con_cualquier_cantidad_de_casas(self):
         persona = get_user_model().objects.create_user("sin-casas")
         self.client.force_login(persona)

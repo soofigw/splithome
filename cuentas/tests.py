@@ -38,6 +38,8 @@ class PruebasRegistro(TestCase):
         self.assertTemplateUsed(self.respuesta, "account/signup.html")
         self.assertTemplateUsed(self.respuesta, "_base.html")
         self.assertContains(self.respuesta, 'name="email"')
+        self.assertContains(self.respuesta, 'name="first_name"')
+        self.assertContains(self.respuesta, 'name="last_name"')
         self.assertNotContains(self.respuesta, 'name="username"')
 
     def test_registro_pide_confirmar_correo(self):
@@ -58,6 +60,16 @@ class PruebasRegistro(TestCase):
             f"{settings.ACCOUNT_EMAIL_SUBJECT_PREFIX}Confirma tu correo electrónico",
         )
         self.assertEqual(mail.outbox[0].from_email, settings.DEFAULT_FROM_EMAIL)
+
+    def test_registro_guarda_los_nombres_sin_omitir_la_verificacion(self):
+        respuesta = self.client.post(reverse("account_signup"), {
+            "email": "luz@ejemplo.mx", "first_name": "Luz María", "last_name": "De la Cruz",
+            "password1": "Clave-segura-2026", "password2": "Clave-segura-2026",
+        })
+        self.assertRedirects(respuesta, reverse("account_email_verification_sent"))
+        usuario = get_user_model().objects.get(email="luz@ejemplo.mx")
+        self.assertEqual(usuario.get_full_name(), "Luz María De la Cruz")
+        self.assertFalse(EmailAddress.objects.get(user=usuario, email=usuario.email).verified)
 
 
 class PruebasIngreso(TestCase):

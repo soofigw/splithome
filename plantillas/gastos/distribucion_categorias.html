@@ -1,0 +1,23 @@
+{% load gastos_formatos l10n %}
+<section class="panel panel-grafica distribucion-categorias" aria-labelledby="titulo-distribucion">
+  <header class="panel-titulo">
+    <div><h2 id="titulo-distribucion">¿En qué gastamos?</h2><p>Gastos aprobados de {{ resumen.periodo }}</p></div>
+  </header>
+  {% if resumen.por_categoria %}
+    <div class="dona-resumen">
+      <div class="dona-grafica" aria-hidden="true" style="--distribucion: conic-gradient({% for fila in resumen.por_categoria %}var(--segmento-{{ fila.tono }}) {{ fila.inicio|unlocalize }}% {{ fila.fin|unlocalize }}%{% if not forloop.last %}, {% endif %}{% endfor %})"></div>
+      <div class="dona-total"><span>Total del periodo</span><strong class="dinero">{{ resumen.total|mxn }}</strong><small>MXN</small></div>
+    </div>
+    <ul class="dona-leyenda list-unstyled mb-0">
+      {% for fila in resumen.por_categoria %}
+        <li style="--muestra: var(--segmento-{{ fila.tono }})">
+          <span class="dona-muestra" aria-hidden="true"></span>
+          {% include "componentes/categoria.html" with nombre=fila.categoria__nombre only %}
+          <span class="dona-cifra"><strong class="dinero">{{ fila.total|mxn }}</strong><small>{% if fila.porcentaje %}{{ fila.porcentaje|floatformat:2 }} %{% else %}&lt; {{ "0.01"|floatformat:2 }} %{% endif %}</small></span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    {% include "componentes/estado_vacio.html" with icono="tag" titulo="Sin gastos aprobados" texto="Selecciona otro periodo para consultar los gastos de la casa." only %}
+  {% endif %}
+</section>

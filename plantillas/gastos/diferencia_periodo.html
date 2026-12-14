@@ -1,0 +1,2 @@
+{% load gastos_formatos %}
+<span class="dinero{% if importe > 0 %} saldo-favor{% elif importe < 0 %} saldo-deuda{% endif %}">{{ importe|mxn_signo }}</span>

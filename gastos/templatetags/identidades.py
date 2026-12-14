@@ -35,7 +35,7 @@ def tono_persona(usuario):
 
 @register.filter
 def tono_categoria(nombre):
-    return {"home": 0, "basket": 3, "bolt": 2, "car": 5, "sparkle": 1, "star": 4}.get(
+    return {"home": 0, "basket": 3, "comida": 5, "bolt": 2, "car": 5, "sparkle": 1, "star": 4}.get(
         icono_categoria(nombre), tono_de(nombre.casefold())
     )
 
@@ -45,7 +45,9 @@ def icono_categoria(nombre):
     texto = "".join(c for c in unicodedata.normalize("NFD", nombre.casefold()) if not unicodedata.combining(c))
     for palabras, icono in (
         (("renta", "vivienda", "casa"), "home"),
-        (("super", "despensa", "comida", "alimento"), "basket"),
+        (("super", "despensa", "abarrotes"), "basket"),
+        (("comida", "cena", "restaurante", "taco", "pizza", "cafeteria"), "comida"),
+        (("alimento",), "basket"),
         (("luz", "gas", "servicio", "internet", "agua"), "bolt"),
         (("transporte", "viaje", "gasolina"), "car"),
         (("limpieza", "mantenimiento"), "sparkle"),

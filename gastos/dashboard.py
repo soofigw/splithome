@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 
 from django import forms
 from django.db.models import Count, Sum
@@ -48,6 +49,27 @@ def gastos_del_periodo(casa, filtro):
     return Gasto.objects.filter(organizacion=casa, fecha__gte=inicio, fecha__lt=fin)
 
 
+def _distribuir_porcentajes(categorias, total):
+    if not total:
+        return
+    # Centésimas de porcentaje. El mayor residuo ajusta la leyenda y el círculo al 100 %.
+    partes = [divmod(int(fila["total"]) * 10000, int(total)) for fila in categorias]
+    faltantes = 10000 - sum(cuota for cuota, _ in partes)
+    por_residuo = sorted(range(len(partes)), key=lambda i: -partes[i][1])
+    ajustados = set(por_residuo[:faltantes])
+    inicio = 0
+    for indice, (fila, (cuota, _)) in enumerate(zip(categorias, partes, strict=True)):
+        puntos = cuota + int(indice in ajustados)
+        fin = inicio + puntos
+        fila.update(
+            porcentaje=Decimal(puntos).scaleb(-2),
+            inicio=Decimal(inicio).scaleb(-2),
+            fin=Decimal(fin).scaleb(-2),
+            tono=indice % 7,
+        )
+        inicio = fin
+
+
 def resumen_de_casa(casa, membresia, filtro):
     gastos = gastos_del_periodo(casa, filtro)
     aprobados = gastos.filter(estado=Gasto.Estado.APROBADO)
@@ -55,10 +77,10 @@ def resumen_de_casa(casa, membresia, filtro):
     por_categoria = list(aprobados.order_by().values("categoria__nombre").annotate(
         total=Sum("importe_centavos")
     ).order_by("-total", "categoria__nombre"))
-    for fila in por_categoria:
-        fila["proporcion"] = fila["total"] * 100 // cifras["total"]
+    _distribuir_porcentajes(por_categoria, cifras["total"])
 
-    anio = filtro.cleaned_data["anio"]
+    anio, mes = filtro.cleaned_data["anio"], filtro.cleaned_data["mes"]
+    periodo = f"{MESES[mes - 1].lower()} de {anio}" if mes else f"todo {anio}"
     mensual = Gasto.objects.filter(
         organizacion=casa, estado=Gasto.Estado.APROBADO,
         fecha__gte=date(anio, 1, 1), fecha__lt=date(anio + 1, 1, 1),
@@ -78,13 +100,20 @@ def resumen_de_casa(casa, membresia, filtro):
     saldo = next((m.saldo for m in miembros if m.pk == membresia.pk), 0)
     integrantes = sum(m.activa for m in miembros)
     por_integrante = sorted(
-        (m for m in miembros if m.activa or m.pagado or m.asignado),
+        (m for m in miembros if m.activa or m.pagado or m.asignado or m.saldo),
         key=lambda m: (not m.activa, m.usuario.email),
     )
+    for integrante in por_integrante:
+        integrante.diferencia = integrante.pagado - integrante.asignado
+    totales_integrantes = {
+        campo: sum(getattr(integrante, campo) for integrante in por_integrante)
+        for campo in ("pagado", "asignado", "diferencia", "saldo")
+    }
     return {
-        **cifras, "por_categoria": por_categoria, "tendencia": tendencia, "anio": anio,
+        **cifras, "por_categoria": por_categoria, "tendencia": tendencia, "anio": anio, "periodo": periodo,
         "hay_tendencia": bool(totales_mensuales),
         "por_integrante": por_integrante, "integrantes": integrantes,
+        "totales_integrantes": totales_integrantes,
         "debo": max(-saldo, 0), "me_deben": max(saldo, 0),
         "pendientes": Liquidacion.objects.filter(
             organizacion=casa, estado__in=Liquidacion.ESTADOS_ABIERTOS

@@ -58,7 +58,7 @@
                  data-bs-toggle="dropdown" aria-expanded="false">
                 {% block identidad_menu %}{% include "componentes/avatar.html" with etiqueta=user.email %}<span class="cuenta-correo">{{ user.email }}</span>{% endblock %}
               </a>
-              <ul class="dropdown-menu dropdown-menu-end">
+              <ul class="dropdown-menu dropdown-menu-end">{% block acciones_cuenta %}{% endblock %}
                 <li>
                   <a class="dropdown-item" href="{% url 'account_change_password' %}">Cambiar contraseña</a>
                 </li>

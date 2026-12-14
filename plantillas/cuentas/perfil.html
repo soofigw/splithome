@@ -1,0 +1,55 @@
+{% extends "_interior.html" %}
+{% load crispy_forms_tags identidades %}
+{% block titulo %}Mi perfil · SplitHome{% endblock %}
+{% block contenido %}
+  <header class="pagina-cabecera">
+    <div>
+      <h1>Mi perfil</h1>
+      <p class="text-body-secondary mb-0">Personaliza cómo te identifican en tus casas y consulta la seguridad de tu cuenta.</p>
+    </div>
+  </header>
+
+  <div class="perfil-grid">
+    <section class="panel perfil-principal" aria-labelledby="datos-perfil">
+      <div class="perfil-identidad">
+        {% include "componentes/avatar_persona.html" with persona=user only %}
+        <div><p class="perfil-nombre mb-0">{{ user|nombre_persona }}</p><span class="text-body-secondary">Nombre visible en SplitHome</span></div>
+      </div>
+
+      <h2 class="h5" id="datos-perfil">Información personal</h2>
+      <form method="post">
+        {% csrf_token %}
+        {% for error in form.non_field_errors %}<p class="alert alert-danger">{{ error }}</p>{% endfor %}
+        <div class="row">
+          <div class="col-sm-6">{{ form.first_name|as_crispy_field }}</div>
+          <div class="col-sm-6">{{ form.last_name|as_crispy_field }}</div>
+        </div>
+        <p class="small text-body-secondary">Si dejas ambos campos vacíos, se mostrará tu correo.</p>
+        <button type="submit" class="btn btn-primary">Guardar cambios</button>
+      </form>
+    </section>
+
+    <div class="perfil-lateral">
+      <section class="panel" aria-labelledby="seguridad-perfil">
+        <header class="panel-titulo"><h2 id="seguridad-perfil">Seguridad</h2><span class="icono-tono tono-0">{% include "componentes/icono.html" with nombre="lock" %}</span></header>
+        <dl class="mb-3">
+          <dt class="text-body-secondary small mb-1">Correo de acceso</dt>
+          <dd class="mb-2 text-break fw-semibold">{{ user.email|default:"Sin correo registrado" }}</dd>
+          {% if user.email %}
+            <dt class="visually-hidden">Estado del correo</dt>
+            <dd class="mb-0"><span class="badge estado {% if correo_verificado %}estado-aprobado{% else %}estado-revision{% endif %}">{% if correo_verificado %}Correo verificado{% else %}Correo pendiente de verificación{% endif %}</span></dd>
+          {% endif %}
+        </dl>
+        <a class="btn btn-outline-primary" href="{% url 'account_change_password' %}">Cambiar contraseña</a>
+      </section>
+      <section class="panel" aria-labelledby="vinculadas-perfil">
+        <header class="panel-titulo"><h2 id="vinculadas-perfil">Cuentas vinculadas</h2></header>
+        {% if cuentas_vinculadas %}
+          <ul class="actividad-lista">{% for proveedor in cuentas_vinculadas %}<li>{{ proveedor }}</li>{% endfor %}</ul>
+        {% else %}
+          <p class="text-body-secondary mb-0">Aún no tienes cuentas externas vinculadas.</p>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+{% endblock %}

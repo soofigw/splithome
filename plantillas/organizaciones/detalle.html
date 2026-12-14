@@ -65,19 +65,7 @@
           {% include "componentes/estado_vacio.html" with icono="dashboard" titulo="Sin evolución todavía" texto="Los gastos aprobados de este año aparecerán aquí." only %}
         {% endif %}
       </section>
-      <section class="panel panel-grafica">
-        <header class="panel-titulo"><div><h2>Gastos por categoría</h2><p>Distribución del periodo</p></div></header>
-        <ul class="categorias-barras">
-          {% for fila in resumen.por_categoria %}
-            <li class="tono-{{ fila.categoria__nombre|tono_categoria }}">
-              <div>{% include "componentes/categoria.html" with nombre=fila.categoria__nombre only %}<strong class="dinero">{{ fila.total|mxn }}</strong></div>
-              <div class="categoria-pista" aria-hidden="true"><span style="--ancho: {{ fila.proporcion }}%"></span></div>
-            </li>
-          {% empty %}
-            <li>{% include "componentes/estado_vacio.html" with icono="tag" titulo="Sin gastos aprobados" texto="Selecciona otro periodo para consultar los gastos de la casa." only %}</li>
-          {% endfor %}
-        </ul>
-      </section>
+      {% include "gastos/distribucion_categorias.html" with resumen=resumen only %}
     </div>
     <div class="resumen-grid resumen-actividad">
       <section class="panel">
@@ -112,19 +100,37 @@
         </ul>
       </section>
     </div>
-    <section class="panel">
-      <header class="panel-titulo"><div><h2>Gastos por integrante</h2><p>Importes aprobados del periodo</p></div></header>
+    <section class="panel" aria-labelledby="titulo-distribucion-integrantes">
+      <header class="panel-titulo"><div><h2 id="titulo-distribucion-integrantes">Distribución de gastos por integrante</h2><p>Gastos aprobados de {{ resumen.periodo }}</p></div></header>
       <div class="table-responsive">
-        <table class="table tabla-adaptable align-middle mb-0">
-          <thead><tr><th scope="col">Integrante</th><th scope="col" class="text-end">Pagó</th><th scope="col" class="text-end">Le corresponde</th></tr></thead>
+        <table class="table tabla-adaptable tabla-distribucion align-middle mb-0" aria-describedby="nota-diferencia">
+          <thead><tr><th scope="col">Integrante</th><th scope="col" class="text-end">Total pagado</th><th scope="col" class="text-end">Parte asignada</th><th scope="col" class="text-end">Diferencia del periodo</th><th scope="col" class="text-end columna-saldo">Saldo vigente</th></tr></thead>
           <tbody>
             {% for miembro in resumen.por_integrante %}
               <tr><td>{% include "componentes/persona.html" with persona=miembro.usuario correo=True only %}{% if not miembro.activa %}<small class="d-block">Membresía inactiva</small>{% endif %}</td>
-                <td class="text-end dinero" data-label="Pagó">{{ miembro.pagado|mxn }}</td><td class="text-end dinero" data-label="Le corresponde">{{ miembro.asignado|mxn }}</td></tr>
+                <td class="text-end dinero" data-label="Total pagado">{{ miembro.pagado|mxn }}</td>
+                <td class="text-end dinero" data-label="Parte asignada">{{ miembro.asignado|mxn }}</td>
+                <td class="text-end fw-semibold" data-label="Diferencia del periodo">{% include "gastos/diferencia_periodo.html" with importe=miembro.diferencia only %}</td>
+                <td class="text-end fw-semibold columna-saldo" data-label="Saldo vigente">
+                  {% if miembro.saldo %}{% include "gastos/diferencia_periodo.html" with importe=miembro.saldo only %}{% else %}<span class="badge estado estado-aprobado">Al corriente</span>{% endif %}
+                </td>
+              </tr>
             {% endfor %}
           </tbody>
+          <tfoot>
+            <tr><th scope="row">Totales</th>
+              <td class="text-end dinero" data-label="Total pagado">{{ resumen.totales_integrantes.pagado|mxn }}</td>
+              <td class="text-end dinero" data-label="Parte asignada">{{ resumen.totales_integrantes.asignado|mxn }}</td>
+              <td class="text-end" data-label="Diferencia del periodo">{% include "gastos/diferencia_periodo.html" with importe=resumen.totales_integrantes.diferencia only %}</td>
+              <td class="text-end columna-saldo" data-label="Saldo vigente">{% include "gastos/diferencia_periodo.html" with importe=resumen.totales_integrantes.saldo only %}</td>
+            </tr>
+          </tfoot>
         </table>
       </div>
+      <p class="nota-periodo small text-body-secondary mb-0 mt-3" id="nota-diferencia">
+        La diferencia se calcula restando la parte asignada al total pagado. No incluye liquidaciones y puede ser distinta del saldo vigente.
+        Los gastos de meses anteriores y las liquidaciones confirmadas pueden compensar la diferencia del periodo seleccionado.
+      </p>
     </section>
   {% endif %}
 {% endblock %}

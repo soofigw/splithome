@@ -3,3 +3,6 @@
 {% block estilos_adicionales %}<link rel="stylesheet" href="{% static 'css/interior.css' %}">{% endblock %}
 {% block clase_pagina %} class="interior-premium"{% endblock %}
 {% block identidad_menu %}{% include "componentes/persona.html" with persona=user only %}{% endblock %}
+{% block acciones_cuenta %}
+  <li><a class="dropdown-item" href="{% url 'cuentas:perfil' %}"{% if request.resolver_match.view_name == 'cuentas:perfil' %} aria-current="page"{% endif %}>Mi perfil</a></li>
+{% endblock %}
